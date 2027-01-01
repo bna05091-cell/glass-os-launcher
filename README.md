@@ -1,18 +1,26 @@
-# GlassOS 런처 (GlassOS Launcher) v1.1.2
+# GlassOS 런처 (GlassOS Launcher) v1.1.3
 
 아이폰(iOS 18 / iOS 26 **리퀴드 글래스**) 스타일의 안드로이드 커스텀 홈 런처.
 Today View · 홈(유리 폴더) · 앱 보관함 3단 구조, 실제 알림 배지, AssistiveTouch, 업그레이드된 제어 센터,
 전원 버튼 잠금화면, 커스텀 UI 편집기까지 들어간 100% 오프라인 런처입니다.
 
 ## ⬇️ 다운로드
-- **APK (v1.1.2)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.2/GlassOS-Launcher-v1.1.2.apk
-- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.2
+- **APK (v1.1.3)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.3/GlassOS-Launcher-v1.1.3.apk
+- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.3
 - **패키지명**: `com.yejun.glasslauncher`
-- **버전**: `versionCode 4` / `versionName 1.1.2`
+- **버전**: `versionCode 5` / `versionName 1.1.3`
 - **최소 사양**: Android 7.0 (API 24) 이상 · `compileSdk / targetSdk 34`
 - **서명**: 기존과 동일한 debug 키(`SHA-256 c4f880be…f543`) · **v1(JAR) + v2 + v3 서명 모두 포함** → 덮어쓰기 업데이트 가능
 
-## 🆕 v1.1.2 변경 (핫픽스)
+## 🆕 v1.1.3 변경 (핫픽스)
+
+| 영역 | 내용 |
+|---|---|
+| 🔴 편집 모드 → 뒤로가기 크래시 | `SnapPager.setPages`에서 **null·중복 인스턴스 제거 + 붙이기 전에 기존 부모에서 `removeView`** 처리. 재빌드마다 재사용되는 `AppLibraryPage`가 이전 페이지의 strip에 붙은 채 새 pager로 넘어가 `IllegalStateException: The specified child already has a parent`로 튕기던 문제 해결. `MainActivity.buildPages`도 페이지 중복·잔여 부모를 미리 분리 |
+| 🟠 아이폰식 앱 꾹 누르기 퀵 메뉴 | `QuickMenu` 신규: 길게 누르면 아이콘 옆에 **작은 유리 카드가 톡(230ms 오버슈트)** 뜸 — 앱 아이콘·이름 헤더 + **앱 삭제(빨간 글씨)** · **앱 숨기기** · **앱 정보** · **홈 화면 편집** + 취소. 기존 폴더·독·순서 정리는 `폴더·독·순서 정리…`로 그대로 유지 |
+| 🟡 흔들기(Jiggle) 모드 | 퀵 메뉴의 **홈 화면 편집** 또는 **홈 빈 공간 꾹 누르기**로 진입 — **홈 그리드 + 독 아이콘 전부**가 ±2.0~2.5° 위상차로 계속 흔들림. 각 앱 왼쪽 위 **– 배지를 탭하면 [홈 화면에서 제거 / 앱 삭제] 확인 메뉴**(제거는 독에서도 함께 빠지고 앱 보관함에 유지, 삭제는 Android 확인 창). 우상단 **[완료]** 또는 뒤로가기로 안전하게 종료 |
+
+## 📱 v1.1.2 변경 (핫픽스)
 
 | 영역 | 내용 |
 |---|---|

@@ -58,6 +58,7 @@ public final class GlassLauncherTest {
         testCalendarAndClock();
         testIconStyleAndNewConfig();
         testDotsAndPermissionHelpers();
+        testUniquePageList();
 
         System.out.println();
         System.out.println("GlassOS Launcher — JVM tests: " + (checks - failures) + "/" + checks + " checks passed");
@@ -912,6 +913,19 @@ public final class GlassLauncherTest {
         check(LauncherLogic.dotEdgeScale(13, 3, 7, 6) < 1f, "right edge shrinks when pages hidden right");
         check(LauncherLogic.dotEdgeScale(13, 3, 7, 3) == 1f, "centre dot full size");
         check(LauncherLogic.dotEdgeScale(5, 0, 5, 0) == 1f, "all visible → no shrink");
+    }
+
+    static void testUniquePageList() {
+        System.out.println("[SnapPager page list sanitising]");
+        Object a = new Object();
+        Object b = new Object();
+        List<Object> cleaned = LauncherLogic.uniqueNonNull(Arrays.asList(a, null, b, a, null, b));
+        eq(cleaned.size(), 2, "nulls and duplicate instances removed");
+        check(cleaned.get(0) == a && cleaned.get(1) == b, "first-seen order preserved");
+        eq(LauncherLogic.uniqueNonNull(null).size(), 0, "null list -> empty");
+        eq(LauncherLogic.uniqueNonNull(Collections.emptyList()).size(), 0, "empty list -> empty");
+        List<Object> single = LauncherLogic.uniqueNonNull(Collections.singletonList(a));
+        eq(single.size(), 1, "single page kept");
     }
 
     private static Set<String> notVisible(AppLayout l, List<String> installed) {

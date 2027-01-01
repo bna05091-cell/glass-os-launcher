@@ -50,6 +50,9 @@ public final class GlyphView extends View {
     public static final int BOLT = 38;
     public static final int WEATHER = 39;
     public static final int ALARM = 40;
+    public static final int TRASH = 41;
+    public static final int EYE_OFF = 42;
+    public static final int INFO = 43;
 
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -439,6 +442,39 @@ public final class GlyphView extends View {
                 c.drawLine(12f, 13f, 14.6f, 14.8f, stroke);
                 c.drawLine(4.4f, 5.2f, 8f, 3f, stroke);
                 c.drawLine(19.6f, 5.2f, 16f, 3f, stroke);
+                break;
+            case TRASH:
+                c.drawLine(4.5f, 7f, 19.5f, 7f, stroke);
+                path.reset();
+                path.moveTo(9.4f, 7f);
+                path.lineTo(9.4f, 5.2f);
+                path.lineTo(14.6f, 5.2f);
+                path.lineTo(14.6f, 7f);
+                c.drawPath(path, stroke);
+                path.reset();
+                path.moveTo(6.4f, 7.2f);
+                path.lineTo(7.3f, 19.4f);
+                path.lineTo(16.7f, 19.4f);
+                path.lineTo(17.6f, 7.2f);
+                c.drawPath(path, stroke);
+                c.drawLine(10.2f, 10.4f, 10.2f, 17f, stroke);
+                c.drawLine(13.8f, 10.4f, 13.8f, 17f, stroke);
+                break;
+            case EYE_OFF:
+                path.reset();
+                path.moveTo(2.6f, 12f);
+                path.cubicTo(5.6f, 7.4f, 8.8f, 5.6f, 12f, 5.6f);
+                path.cubicTo(15.2f, 5.6f, 18.4f, 7.4f, 21.4f, 12f);
+                path.cubicTo(18.4f, 16.6f, 15.2f, 18.4f, 12f, 18.4f);
+                path.cubicTo(8.8f, 18.4f, 5.6f, 16.6f, 2.6f, 12f);
+                c.drawPath(path, stroke);
+                c.drawCircle(12f, 12f, 2.6f, stroke);
+                c.drawLine(4.4f, 4.4f, 19.6f, 19.6f, stroke);
+                break;
+            case INFO:
+                c.drawCircle(12f, 12f, 8.6f, stroke);
+                c.drawCircle(12f, 8.1f, 1.25f, fill);
+                c.drawLine(12f, 11.2f, 12f, 16.8f, stroke);
                 break;
             default:
                 c.drawCircle(12f, 12f, 6f, stroke);

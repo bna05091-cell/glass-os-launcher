@@ -508,6 +508,21 @@ public final class LauncherLogic {
         return true;
     }
 
+    /**
+     * Drops nulls and duplicate instances (first-seen order kept, identity via equals).
+     * Used by SnapPager.setPages so one View is never attached to a strip twice.
+     */
+    public static <T> List<T> uniqueNonNull(List<T> items) {
+        List<T> out = new ArrayList<>();
+        if (items == null) return out;
+        for (T item : items) {
+            if (item == null) continue;
+            if (out.contains(item)) continue;
+            out.add(item);
+        }
+        return out;
+    }
+
     // ---------------- edit undo stack ----------------
 
     /** Bounded LIFO undo history used by the custom UI editor. */

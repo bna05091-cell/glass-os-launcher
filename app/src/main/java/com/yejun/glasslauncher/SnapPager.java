@@ -4,6 +4,7 @@ import android.content.Context;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 
@@ -44,14 +45,28 @@ public final class SnapPager extends HorizontalScrollView {
     public int getCurrentPage() { return currentPage; }
 
     public void setPages(List<View> newPages) {
-        pages.clear();
-        pages.addAll(newPages);
+        // 1) Drop nulls and duplicate View instances: a View can only ever have one parent.
+        //    (The cached App Library page is handed to every new SnapPager after a rebuild.)
+        List<View> clean = LauncherLogic.uniqueNonNull(newPages);
         strip.removeAllViews();
+        pages.clear();
         int w = getWidth();
-        for (View p : pages) {
+        for (View p : clean) {
+            // 2) Detach the page from whatever still holds it (usually the previous pager's strip)
+            //    before attaching it here — strip.addView() throws IllegalStateException otherwise:
+            //    "The specified child already has a parent. You must call removeView() on the
+            //    child's parent first." (v1.1.2 edit-mode back crash)
+            try {
+                ViewParent parent = p.getParent();
+                if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(p);
+            } catch (Throwable ignored) { }
+            if (p.getParent() != null) continue; // never crash on a stray/unremovable parent
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w > 0 ? w : ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT);
-            strip.addView(p, lp);
+            try {
+                strip.addView(p, lp);
+                pages.add(p);
+            } catch (Throwable ignored) { }
         }
         final int target = LauncherLogic.clamp(currentPage, 0, Math.max(0, pages.size() - 1));
         post(new Runnable() {

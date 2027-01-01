@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
     private final List<View> overlayStack = new ArrayList<>();
     private final List<GlassView> activeGlassViews = new ArrayList<>();
     private final List<View> jiggleViews = new ArrayList<>();
+    private final List<View> dockJiggleViews = new ArrayList<>();
     private final List<Runnable> badgeRefreshers = new ArrayList<>();
     private int badgeStartForPages = -1;
 
@@ -533,7 +534,9 @@ public class MainActivity extends Activity {
         int savedPager = pagerPage;
         maxPagerHeight = 0;
         activeGlassViews.clear();
+        stopJiggle();
         jiggleViews.clear();
+        dockJiggleViews.clear();
         badgeRefreshers.clear();
         badgeStartForPages = -1;
         pageBadgeRefreshers.clear();
@@ -1117,19 +1120,19 @@ public class MainActivity extends Activity {
                 }, iconPx);
                 holder.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
-                        if (editMode) { Ui.haptic(v, HapticFeedbackConstants.LONG_PRESS); showAppMenu(dockApp); return; }
+                        if (editMode) { Ui.haptic(v, HapticFeedbackConstants.VIRTUAL_KEY); showAppMenu(dockApp, holder); return; }
                         launchFromView(v, dockApp);
                     }
                 });
                 holder.setOnLongClickListener(new View.OnLongClickListener() {
                     @Override public boolean onLongClick(View v) {
                         Ui.haptic(v, HapticFeedbackConstants.LONG_PRESS);
-                        showAppMenu(dockApp);
+                        showAppMenu(dockApp, holder);
                         return true;
                     }
                 });
                 if (editMode) {
-                    jiggleViews.add(holder);
+                    dockJiggleViews.add(holder);
                     FrameLayout minus = new FrameLayout(this);
                     minus.setBackground(Ui.oval(0xE68E8E93, Math.max(1, Ui.dp(this, 0.5f)), 0x66FFFFFF));
                     minus.addView(new GlyphView(this, GlyphView.MINUS, 0xFFFFFFFF, 9f), new FrameLayout.LayoutParams(Ui.dp(this, 9f), Ui.dp(this, 9f), Gravity.CENTER));
@@ -1137,7 +1140,7 @@ public class MainActivity extends Activity {
                     mlp.leftMargin = -Ui.dp(this, 4f);
                     mlp.topMargin = -Ui.dp(this, 4f);
                     minus.setOnClickListener(new View.OnClickListener() {
-                        @Override public void onClick(View v) { Ui.haptic(v, HapticFeedbackConstants.VIRTUAL_KEY); showAppMenu(dockApp); }
+                        @Override public void onClick(View v) { Ui.haptic(v, HapticFeedbackConstants.VIRTUAL_KEY); showRemoveMenu(dockApp, holder); }
                     });
                     holder.addView(minus, mlp);
                 }
@@ -1193,27 +1196,29 @@ public class MainActivity extends Activity {
         // 1) left: Today View widgets
         TodayViewPage today = new TodayViewPage(this);
         todayPage = today;
-        pageViews.add(today);
+        addPageView(pageViews, today);
 
         // 2) middle: home app pages (with folders)
         List<Object> items = homeItems();
         int perPage = Math.max(1, c.columns * Math.max(1, pagerRows));
         boolean loading = !appsLoaded;
         if (items.isEmpty()) {
-            pageViews.add(buildEmptyHomePage(loading));
+            addPageView(pageViews, buildEmptyHomePage(loading));
         } else {
             List<List<Object>> pages = LauncherLogic.paginate(items, perPage);
             for (List<Object> pageItems : pages) {
-                pageViews.add(buildHomePage(pageItems, c, accent));
+                addPageView(pageViews, buildHomePage(pageItems, c, accent));
             }
         }
 
-        // 3) right: App Library
+        // 3) right: App Library (cached instance reused across rebuilds — detach it from the
+        //    previous SnapPager's strip before it is handed to the new pager)
         if (libraryPage == null) libraryPage = new AppLibraryPage(this);
         try { libraryPage.refresh(); } catch (Throwable t) { CrashReporter.record(this, "library.refresh", t); }
-        pageViews.add(libraryPage);
+        addPageView(pageViews, libraryPage);
 
-        pager.setPages(pageViews);
+        // final guard: nulls / duplicate instances never reach setPages (v1.1.3 crash fix)
+        pager.setPages(LauncherLogic.uniqueNonNull(pageViews));
         final int targetPage = LauncherLogic.clamp(restorePage, 0, pageViews.size() - 1);
         pagerPage = targetPage;
         pager.post(new Runnable() {
@@ -1226,6 +1231,16 @@ public class MainActivity extends Activity {
         if (editMode) startJiggle();
     }
 
+    /** Adds a page once (nulls and duplicates skipped) and detaches it from any previous parent. */
+    private void addPageView(List<View> out, View page) {
+        if (out == null || page == null || out.contains(page)) return;
+        try {
+            android.view.ViewParent parent = page.getParent();
+            if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(page);
+        } catch (Throwable ignored) { }
+        out.add(page);
+    }
+
     private View buildEmptyHomePage(boolean loading) {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -1233,7 +1248,7 @@ public class MainActivity extends Activity {
         page.setLongClickable(true);
         page.setOnLongClickListener(new View.OnLongClickListener() {
             @Override public boolean onLongClick(View v) {
-                if (!editMode) openEditSheet();
+                if (!editMode) enterJiggleMode();
                 return true;
             }
         });
@@ -1255,7 +1270,7 @@ public class MainActivity extends Activity {
             @Override public boolean onLongClick(View v) {
                 if (!editMode) {
                     Ui.haptic(v, HapticFeedbackConstants.LONG_PRESS);
-                    openEditSheet();
+                    enterJiggleMode();
                     return true;
                 }
                 return false;
@@ -1286,15 +1301,18 @@ public class MainActivity extends Activity {
                         cell = buildAppCell(app, iconPx, labelSp, editMode);
                         cell.setOnClickListener(new View.OnClickListener() {
                             @Override public void onClick(View v) {
-                                if (editMode) return;
+                                if (editMode) {
+                                    Ui.haptic(v, HapticFeedbackConstants.VIRTUAL_KEY);
+                                    showAppMenu(app, v);
+                                    return;
+                                }
                                 launchFromView(v, app);
                             }
                         });
                         cell.setOnLongClickListener(new View.OnLongClickListener() {
                             @Override public boolean onLongClick(View v) {
-                                if (editMode) return false;
                                 Ui.haptic(v, HapticFeedbackConstants.LONG_PRESS);
-                                showAppMenu(app);
+                                showAppMenu(app, v);
                                 return true;
                             }
                         });
@@ -1393,10 +1411,7 @@ public class MainActivity extends Activity {
             badge.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     Ui.haptic(v, HapticFeedbackConstants.VIRTUAL_KEY);
-                    layoutData.hide(app.packageName);
-                    store.saveLayout(layoutData);
-                    rebuildHome();
-                    showToast("‘" + app.label + "’을(를) 홈에서 숨겼어요 — 앱 보관함에는 그대로 있어요");
+                    showRemoveMenu(app, iconWrap);
                 }
             });
             iconWrap.addView(badge, blp);
@@ -1473,8 +1488,11 @@ public class MainActivity extends Activity {
     }
 
     private void startJiggle() {
+        if (!editMode) return;
+        List<View> all = new ArrayList<>(jiggleViews);
+        for (View v : dockJiggleViews) if (v != null && !all.contains(v)) all.add(v);
         int i = 0;
-        for (View v : jiggleViews) {
+        for (View v : all) {
             try {
                 float amp = 2.0f + ((i * 7) % 5) * 0.12f; // ±2.0°..±2.48°, like iOS
                 RotateAnimation anim = new RotateAnimation(-amp, amp,
@@ -1489,12 +1507,23 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Long-press menu → "홈 화면 편집(흔들기)": icons all over the grid + dock wiggle. */
+    private void stopJiggle() {
+        try {
+            for (View v : jiggleViews) if (v != null) v.clearAnimation();
+            for (View v : dockJiggleViews) if (v != null) v.clearAnimation();
+        } catch (Throwable ignored) { }
+    }
+
+    /**
+     * iPhone jiggle mode: entered from the quick menu's [홈 화면 편집] or by long-pressing empty
+     * home space. Every home + dock icon rocks left/right continuously, each – badge offers
+     * [홈 화면에서 제거 / 앱 삭제], and [완료] or Back leaves safely (v1.1.3 SnapPager fix).
+     */
     public void enterJiggleMode() {
         if (editSheet != null) return;
         editMode = true;
         rebuildHome();
-        showToast("아이콘을 길게 누르거나 – 배지를 탭해 숨기고 정리하세요 · [완료]를 누르면 멈춰요");
+        showToast("흔들리는 아이콘의 – 를 탭하면 제거·삭제 · [완료] 또는 뒤로가기로 종료");
     }
 
     // =================================================================== dots
@@ -1935,6 +1964,7 @@ public class MainActivity extends Activity {
         if (!editMode && editSheet == null) return;
         editMode = false;
         editSheet = null;
+        stopJiggle();
         rebuildHome();
     }
 
@@ -1952,6 +1982,7 @@ public class MainActivity extends Activity {
             shown = cfg.copy();
             editMode = false;
             editSheet = null;
+            stopJiggle();
             rebuildHome();
             applyAssistiveTouchSetting();
             if (cfg.assistiveTouch && !Settings.canDrawOverlays(this)) {
@@ -2249,7 +2280,94 @@ public class MainActivity extends Activity {
         return s;
     }
 
+    /**
+     * iPhone-style compact glass quick menu that pops right next to the long-pressed app icon:
+     * 앱 삭제(빨간 글씨) · 앱 숨기기 · 앱 정보 · 홈 화면 편집 (+ 폴더·독·순서 정리…).
+     */
     public void showAppMenu(final AppEntry app) {
+        showAppMenu(app, null);
+    }
+
+    public void showAppMenu(final AppEntry app, final View anchor) {
+        if (layoutData == null || app == null) return;
+        final String pkg = app.packageName;
+        final boolean hidden = layoutData.isHidden(pkg);
+        List<QuickMenu.Item> items = new ArrayList<>();
+        items.add(new QuickMenu.Item(GlyphView.TRASH, "앱 삭제", true, false, new Runnable() {
+            @Override public void run() { confirmUninstall(app); }
+        }));
+        items.add(new QuickMenu.Item(GlyphView.EYE_OFF, hidden ? "홈에 다시 표시" : "앱 숨기기", false, false, new Runnable() {
+            @Override public void run() { toggleHidden(app); }
+        }));
+        items.add(new QuickMenu.Item(GlyphView.INFO, "앱 정보", false, false, new Runnable() {
+            @Override public void run() {
+                openIntentChain(new Intent[]{new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg))});
+            }
+        }));
+        items.add(new QuickMenu.Item(GlyphView.EDIT, "홈 화면 편집", false, false, new Runnable() {
+            @Override public void run() { enterJiggleMode(); }
+        }));
+        items.add(new QuickMenu.Item(0, "폴더·독·순서 정리…", false, true, new Runnable() {
+            @Override public void run() { showAppAdvancedMenu(app); }
+        }));
+        QuickMenu.show(this, anchor, app, items);
+    }
+
+    /** – badge flow (jiggle mode): 홈 화면에서 제거 / 앱 삭제 확인. */
+    public void showRemoveMenu(final AppEntry app, final View anchor) {
+        if (layoutData == null || app == null) return;
+        List<QuickMenu.Item> items = new ArrayList<>();
+        items.add(new QuickMenu.Item(GlyphView.MINUS, "홈 화면에서 제거", false, false, new Runnable() {
+            @Override public void run() { removeFromHome(app); }
+        }));
+        items.add(new QuickMenu.Item(GlyphView.TRASH, "앱 삭제", true, false, new Runnable() {
+            @Override public void run() { confirmUninstall(app); }
+        }));
+        QuickMenu.show(this, anchor, app, items);
+    }
+
+    /** Removes the app from the home grid (and dock) without uninstalling it — stays in the App Library. */
+    private void removeFromHome(final AppEntry app) {
+        try {
+            if (layoutData == null || app == null) return;
+            String pkg = app.packageName;
+            if (layoutData.isInDock(pkg)) {
+                layoutData.clearDockSlot(layoutData.dockSlotOf(pkg));
+            }
+            layoutData.hide(pkg);
+            saveLayoutAndRebuild();
+            showToast("‘" + app.label + "’을(를) 홈 화면에서 제거했어요 — 앱 보관함에 그대로 있어요");
+        } catch (Throwable t) { CrashReporter.record(MainActivity.this, "removeFromHome", t); }
+    }
+
+    private void toggleHidden(final AppEntry app) {
+        try {
+            if (layoutData == null || app == null) return;
+            String pkg = app.packageName;
+            if (layoutData.isHidden(pkg)) {
+                layoutData.unhide(pkg);
+                showToast("‘" + app.label + "’을(를) 원래 자리에 다시 표시했어요");
+            } else {
+                if (layoutData.isInDock(pkg)) {
+                    layoutData.clearDockSlot(layoutData.dockSlotOf(pkg));
+                }
+                layoutData.hide(pkg);
+                showToast("‘" + app.label + "’을(를) 홈에서 숨겼어요 — 앱 보관함에서 찾을 수 있어요");
+            }
+            saveLayoutAndRebuild();
+        } catch (Throwable t) { CrashReporter.record(MainActivity.this, "hideToggle", t); }
+    }
+
+    /** Hands over to Android's own uninstall confirmation dialog. */
+    private void confirmUninstall(final AppEntry app) {
+        if (app == null) return;
+        try {
+            openIntentChain(new Intent[]{new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.packageName))});
+        } catch (Throwable t) { CrashReporter.record(MainActivity.this, "confirmUninstall", t); }
+    }
+
+    /** The full organising menu (folder · dock · reorder · hide · info · uninstall). */
+    public void showAppAdvancedMenu(final AppEntry app) {
         if (layoutData == null) return;
         final String pkg = app.packageName;
         boolean inDock = layoutData.isInDock(pkg);
@@ -2332,7 +2450,7 @@ public class MainActivity extends Activity {
                 openIntentChain(new Intent[]{new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg))});
             }
         }));
-        ActionSheet.show(this, app.label, items);
+        ActionSheet.show(this, "‘" + app.label + "’ 정리", items);
     }
 
     private void moveApp(AppEntry app, int delta) {
