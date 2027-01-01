@@ -19,9 +19,13 @@ import android.os.SystemClock;
  * Very light foreground service (silent, IMPORTANCE_MIN notification) that watches the screen
  * turning on with a runtime-registered receiver and raises {@link LockScreenActivity}.
  *
- * Default is ON ("선택 넣지 말고 무조건"). It skips when a call is in progress or when the lock
- * screen is already showing, and can be stopped gracefully from the Control Center or from the
- * notification's "잠금화면 끄기" action.
+ * Hardened against the Android 14 FGS crash loop:
+ *  - {@link #start(Context)} is a no-op once the service is already running, so a repeated
+ *    onResume never issues a second startForegroundService() (which the system would time out
+ *    after ~5s with "did not then call startForeground" and kill the app).
+ *  - onStartCommand re-asserts startForeground() on every start.
+ *  - If the system refuses the foreground type, the service stops itself quietly instead of
+ *    leaving a pending FGS start that crashes the process seconds later.
  */
 public class LockScreenService extends Service {
 
@@ -29,12 +33,17 @@ public class LockScreenService extends Service {
     private static final String CHANNEL_ID = "glassos_lock_service";
     private static final int NOTIF_ID = 4201;
 
+    private static volatile boolean running = false;
+    private boolean foregroundStarted = false;
+
     private boolean screenOffSeen = false;
     private long lastLaunchAt = 0L;
     private BroadcastReceiver screenReceiver;
 
     public static void start(Context ctx) {
+        if (ctx == null) return;
         try {
+            if (running) return; // already a running foreground service — never re-request FGS
             Intent i = new Intent(ctx, LockScreenService.class);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i);
             else ctx.startService(i);
@@ -42,7 +51,9 @@ public class LockScreenService extends Service {
     }
 
     public static void stop(Context ctx) {
+        if (ctx == null) return;
         try {
+            running = false;
             ctx.stopService(new Intent(ctx, LockScreenService.class));
         } catch (Throwable ignored) { }
     }
@@ -50,34 +61,47 @@ public class LockScreenService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        createChannel();
-        startForegroundCompat(buildNotification());
-        screenReceiver = new BroadcastReceiver() {
-            @Override public void onReceive(Context context, Intent intent) {
-                if (intent == null || intent.getAction() == null) return;
-                String a = intent.getAction();
-                if (Intent.ACTION_SCREEN_OFF.equals(a)) {
-                    screenOffSeen = true;
-                } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
-                    onScreenOn();
-                }
+        running = true;
+        try {
+            createChannel();
+            foregroundStarted = startForegroundCompat(buildNotification());
+            if (!foregroundStarted) {
+                running = false;
+                stopSelf();
+                return;
             }
-        };
-        IntentFilter f = new IntentFilter();
-        f.addAction(Intent.ACTION_SCREEN_OFF);
-        f.addAction(Intent.ACTION_SCREEN_ON);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, f, Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(screenReceiver, f);
+            screenReceiver = new BroadcastReceiver() {
+                @Override public void onReceive(Context context, Intent intent) {
+                    try {
+                        if (intent == null || intent.getAction() == null) return;
+                        String a = intent.getAction();
+                        if (Intent.ACTION_SCREEN_OFF.equals(a)) {
+                            screenOffSeen = true;
+                        } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
+                            onScreenOn();
+                        }
+                    } catch (Throwable ignored) { }
+                }
+            };
+            IntentFilter f = new IntentFilter();
+            f.addAction(Intent.ACTION_SCREEN_OFF);
+            f.addAction(Intent.ACTION_SCREEN_ON);
+            Ui.safeRegisterReceiver(this, screenReceiver, f);
+        } catch (Throwable t) {
+            // Never let the service setup crash the launcher process.
+            running = false;
+            try { stopSelf(); } catch (Throwable ignored) { }
+        }
     }
 
     private void onScreenOn() {
-        if (new LauncherStore(this).isLockServiceEnabled() == false) return;
-        long now = SystemClock.elapsedRealtime();
-        if (now - lastLaunchAt < 900) return;
-        if (LockScreenActivity.showing) return;
-        if (isInCall()) return;
-        lastLaunchAt = now;
         try {
+            if (!new LauncherStore(this).isLockServiceEnabled()) return;
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastLaunchAt < 900) return;
+            if (LockScreenActivity.showing) return;
+            if (isInCall()) return;
+            lastLaunchAt = now;
             Intent i = new Intent(this, LockScreenActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -108,8 +132,7 @@ public class LockScreenService extends Service {
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm == null) return;
-            if (nm.getNotificationChannel(CHANNEL_ID) != null) return;
+            if (nm == null || nm.getNotificationChannel(CHANNEL_ID) != null) return;
             NotificationChannel ch = new NotificationChannel(CHANNEL_ID, getString(R.string.lock_notif_channel), NotificationManager.IMPORTANCE_MIN);
             ch.setDescription("화면을 켤 때 GlassOS 잠금화면을 띄우는 조용한 상주 알림");
             ch.setShowBadge(false);
@@ -153,25 +176,48 @@ public class LockScreenService extends Service {
         return f;
     }
 
-    private void startForegroundCompat(Notification n) {
+    /** Returns true when the service is in the foreground; false (never throws) otherwise. */
+    private boolean startForegroundCompat(Notification n) {
+        if (n == null) return false;
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
             } else {
                 startForeground(NOTIF_ID, n);
             }
+            return true;
         } catch (Throwable t) {
-            // If the system refuses the FGS type, fall back to plain startForeground.
-            try { startForeground(NOTIF_ID, n); } catch (Throwable ignored) { }
+            try {
+                startForeground(NOTIF_ID, n);
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
         }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            new LauncherStore(this).setLockServiceEnabled(false);
-            stopForeground(true);
-            stopSelf();
+        try {
+            if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+                new LauncherStore(this).setLockServiceEnabled(false);
+                try { stopForeground(true); } catch (Throwable ignored) { }
+                running = false;
+                foregroundStarted = false;
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            // Re-assert foreground on every start (satisfies the 5s FGS contract even if the
+            // system delivered a duplicate start).
+            foregroundStarted = startForegroundCompat(buildNotification());
+            if (!foregroundStarted) {
+                running = false;
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+        } catch (Throwable t) {
+            running = false;
+            try { stopSelf(); } catch (Throwable ignored) { }
             return START_NOT_STICKY;
         }
         return START_STICKY;
@@ -180,8 +226,11 @@ public class LockScreenService extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        running = false;
+        foregroundStarted = false;
         if (screenReceiver != null) {
-            try { unregisterReceiver(screenReceiver); } catch (Throwable ignored) { }
+            Ui.safeUnregisterReceiver(this, screenReceiver);
+            screenReceiver = null;
         }
     }
 

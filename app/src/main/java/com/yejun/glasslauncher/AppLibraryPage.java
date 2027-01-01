@@ -61,7 +61,7 @@ public final class AppLibraryPage extends FrameLayout {
         searchRow.addView(mag);
         search = new EditText(host);
         search.setBackground(null);
-        search.setHint("앱 보관함 검색 (초성 가능)");
+        search.setHint("앱 보관함 검색");
         search.setHintTextColor(0x88FFFFFF);
         search.setTextColor(0xFFFFFFFF);
         search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14.5f);
@@ -235,6 +235,7 @@ public final class AppLibraryPage extends FrameLayout {
                 if (idx < apps.size() && idx < startIndex + 8) {
                     SquircleIconView iv = new SquircleIconView(host);
                     iv.setIcon(apps.get(idx).icon);
+                    host.applyIconStyle(iv);
                     miniIcon = iv;
                 } else {
                     miniIcon = new View(host);

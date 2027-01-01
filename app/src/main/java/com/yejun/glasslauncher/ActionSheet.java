@@ -1,9 +1,7 @@
 package com.yejun.glasslauncher;
 
-import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -11,7 +9,7 @@ import android.widget.TextView;
 
 import java.util.List;
 
-/** iOS-style liquid glass action sheet (long-press app menu, dock slot chooser, guides). */
+/** iOS-style dark action sheet (long-press app menu, folder menu, dock slot chooser). */
 public final class ActionSheet {
     private ActionSheet() { }
 
@@ -40,25 +38,23 @@ public final class ActionSheet {
     public static View show(final MainActivity host, String title, List<Item> items) {
         final FrameLayout ov = new FrameLayout(host);
         View dim = new View(host);
-        dim.setBackgroundColor(0xC0000000);
+        dim.setBackgroundColor(0xB3000000);
         dim.setAlpha(0f);
         ov.addView(dim, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout col = new LinearLayout(host);
         col.setOrientation(LinearLayout.VERTICAL);
 
-        GlassView panel = new GlassView(host);
-        host.glassify(panel, 8f);
-        panel.setPadding(Ui.dp(host, 8f), Ui.dp(host, 12f), Ui.dp(host, 8f), Ui.dp(host, 8f));
-        LinearLayout panelContent = new LinearLayout(host);
-        panelContent.setOrientation(LinearLayout.VERTICAL);
-        panel.addView(panelContent, new FrameLayout.LayoutParams(-1, -2));
+        LinearLayout panel = new LinearLayout(host);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(Ui.roundRect(0xF52C2C2E, Math.max(1, Ui.dp(host, 0.5f)), Ui.HAIRLINE, Ui.dpf(host, 24f)));
+        panel.setPadding(Ui.dp(host, 6f), Ui.dp(host, 10f), Ui.dp(host, 6f), Ui.dp(host, 6f));
 
         if (title != null && !title.isEmpty()) {
-            TextView tv = Ui.text(host, title, 12.5f, 0xB3FFFFFF, Ui.TF_MED);
+            TextView tv = Ui.text(host, title, 12.5f, 0x99FFFFFF, Ui.TF_MED);
             tv.setGravity(Gravity.CENTER);
             tv.setPadding(0, Ui.dp(host, 4f), 0, Ui.dp(host, 10f));
-            panelContent.addView(tv, new LinearLayout.LayoutParams(-1, -2));
+            panel.addView(tv, new LinearLayout.LayoutParams(-1, -2));
         }
 
         for (int i = 0; i < items.size(); i++) {
@@ -66,14 +62,14 @@ public final class ActionSheet {
             LinearLayout row = new LinearLayout(host);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(Ui.dp(host, 14f), 0, Ui.dp(host, 14f), 0);
+            row.setPadding(Ui.dp(host, 14f), Ui.dp(host, 10f), Ui.dp(host, 14f), Ui.dp(host, 10f));
             row.setMinimumHeight(Ui.dp(host, 52f));
             row.setClickable(true);
-            row.setBackground(Ui.ripple(Ui.roundRect(0x00000000, 0, 0, Ui.dp(host, 14f)), 0x33FFFFFF));
+            row.setBackground(Ui.ripple(Ui.roundRect(0x00000000, 0, 0, Ui.dp(host, 16f)), 0x33FFFFFF));
 
             LinearLayout texts = new LinearLayout(host);
             texts.setOrientation(LinearLayout.VERTICAL);
-            TextView lbl = Ui.text(host, item.label, 15.5f, item.danger ? 0xFFFF7A8A : 0xFFFFFFFF,
+            TextView lbl = Ui.text(host, item.label, 15.5f, item.danger ? 0xFFFF453A : 0xFFFFFFFF,
                     item.danger ? Ui.TF_MED : Ui.TF_REG);
             texts.addView(lbl);
             if (item.sub != null && !item.sub.isEmpty()) {
@@ -93,26 +89,24 @@ public final class ActionSheet {
                 }
             });
             Ui.pressable(row, 0.98f);
-            panelContent.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
 
             if (i < items.size() - 1) {
                 View div = new View(host);
-                div.setBackgroundColor(0x1FFFFFFF);
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, Math.max(1, Ui.dp(host, 0.6f)));
+                div.setBackgroundColor(0x26FFFFFF);
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, Math.max(1, Ui.dp(host, 0.5f)));
                 dlp.leftMargin = Ui.dp(host, 14f);
                 dlp.rightMargin = Ui.dp(host, 14f);
-                panelContent.addView(div, dlp);
+                panel.addView(div, dlp);
             }
         }
         col.addView(panel, new LinearLayout.LayoutParams(-1, -2));
 
         // separate cancel pill
-        GlassView cancel = new GlassView(host);
-        host.glassify(cancel, 999f);
-        cancel.setClickable(true);
-        cancel.setBackground(Ui.ripple(Ui.roundRect(0x00000000, 0, 0, Ui.dp(host, 30f)), 0x33FFFFFF));
-        TextView cancelText = Ui.text(host, "취소", 15.5f, 0xFFFFFFFF, Ui.TF_MED);
-        cancel.addView(cancelText, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        LinearLayout cancel = new LinearLayout(host);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setBackground(Ui.ripple(Ui.roundRect(0xF52C2C2E, Math.max(1, Ui.dp(host, 0.5f)), Ui.HAIRLINE, Ui.dpf(host, 24f)), 0x33FFFFFF));
+        cancel.addView(Ui.text(host, "취소", 15.5f, 0xFFFFFFFF, Ui.TF_MED));
         cancel.setMinimumHeight(Ui.dp(host, 52f));
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -139,7 +133,8 @@ public final class ActionSheet {
         col.setTranslationY(Ui.dpf(host, 70f));
         col.setAlpha(0f);
         col.animate().translationY(0f).alpha(1f).setDuration(400)
-                .setInterpolator(new OvershootInterpolator(1.0f)).start();
+                .setInterpolator(new OvershootInterpolator(1.0f)).withLayer().start();
+        Ui.withHardwareLayer(col, 480);
         return ov;
     }
 }

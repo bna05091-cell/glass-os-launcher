@@ -33,6 +33,16 @@
     <!-- iOS-style haptics -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- v1.1.0: Today View next calendar event (optional, read on device only) -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
+    <!-- v1.1.0: Control Center Wi-Fi / Bluetooth state + torch -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <!-- Gallery background photo -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission
@@ -44,6 +54,7 @@
     <uses-feature android:name="android.software.home_screen" android:required="false" />
 
     <application
+        android:name=".GlassApp"
         android:allowBackup="false"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
@@ -94,6 +105,42 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Shows the user's own lock screen overlay when the screen turns on" />
+        </service>
+
+        <!-- iOS-style AssistiveTouch floating frozen-glass button (editor toggle, default OFF) -->
+        <service
+            android:name=".AssistiveTouchService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Floating AssistiveTouch glass button requested by the user" />
+        </service>
+
+        <!-- Real notification badges: counts active notifications per package (no content read) -->
+        <service
+            android:name=".BadgeNotificationListener"
+            android:exported="true"
+            android:label="@string/notif_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Minimal accessibility service: only performs global actions (Back/Home/Recents/...).
+             Window content is NOT retrievable and no events are read or stored. -->
+        <service
+            android:name=".GlassAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
         </service>
 
         <!-- Re-arm the lock screen service after reboot -->

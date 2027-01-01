@@ -7,18 +7,22 @@ import java.util.Map;
  * Pure-Java configuration model of the GlassOS launcher UI.
  *
  * Everything the user can tune in the custom UI editor lives here: background theme,
- * glass effect, layout, clock style, accent colour and widget visibility.
- * App positions/dock/hidden state deliberately live in {@link AppLayout} instead so
- * that changing (or cancelling) any of these UI settings can never disturb app placement.
+ * glass effect, layout, clock style, accent colour, icon style, AssistiveTouch and widget
+ * visibility. App positions/dock/hidden/folder state deliberately live in {@link AppLayout}
+ * instead so that changing (or cancelling) any of these UI settings can never disturb app
+ * placement.
  */
 public final class LauncherConfig {
 
-    public static final int BG_PRESET_COUNT = 5;
+    public static final int BG_PRESET_COUNT = 10;
     public static final int ACCENT_COUNT = 5;
     public static final int CLOCK_STYLE_COUNT = 3;
+    public static final int ICON_STYLE_COUNT = 4;
+    public static final String[] ICON_STYLE_IDS = {"default", "dark", "tinted", "clear"};
+    public static final String[] ICON_STYLE_NAMES = {"기본", "다크", "틴트", "클리어"};
 
     // ---- background ----
-    public int bgPreset;          // 0..4 gradient preset
+    public int bgPreset;          // 0..9 wallpaper preset
     public String photoUri;       // "" = none, otherwise SAF content:// uri
     public int bgBlur;            // 0..100 background blur strength
 
@@ -34,8 +38,16 @@ public final class LauncherConfig {
     public int dockCount;         // 4 or 5
 
     // ---- clock & accent ----
-    public int clockStyle;        // 0 minimal, 1 bold, 2 classic glass
+    public int clockStyle;        // 0 thin light, 1 regular, 2 classic glass card
     public int accent;            // 0..4 accent colour index
+    public int iconStyle;         // 0 default squircle, 1 dark glass, 2 tinted liquid glass
+
+    // ---- touch & hands ----
+    public boolean assistiveTouch; // iOS style floating glass button (default off)
+
+    // ---- home top square widgets ----
+    public boolean homeTopWidgets;  // two 2-column square widgets above the grid (default on)
+    public int homeClockWidget;     // right square widget: 0 dark calendar, 1 analog clock
 
     // ---- widgets ----
     public boolean showClock;
@@ -43,7 +55,7 @@ public final class LauncherConfig {
     public boolean showStorage;
     public boolean showMemo;
     public boolean showDday;
-    public boolean showIsland;     // iOS Dynamic Island style pill
+    public boolean showIsland;     // iOS Dynamic Island style pill (off by default)
 
     // ---- widget content ----
     public String memo;           // quick memo text
@@ -59,19 +71,26 @@ public final class LauncherConfig {
         c.bgBlur = 35;
         c.glassOpacity = 55;
         c.borderBrightness = 55;
-        c.cornerRadiusDp = 26;
+        c.cornerRadiusDp = 24;
         c.columns = 4;
-        c.iconSizeDp = 52;
+        c.iconSizeDp = 60;
         c.showLabels = true;
         c.dockCount = 4;
-        c.clockStyle = 1;
+        c.clockStyle = 0;
         c.accent = 0;
-        c.showClock = true;
-        c.showBattery = true;
-        c.showStorage = true;
-        c.showMemo = true;
-        c.showDday = true;
-        c.showIsland = true;
+        c.iconStyle = 0;
+        c.assistiveTouch = false;
+        c.homeTopWidgets = true;
+        c.homeClockWidget = 0;
+        // v1.1.0: big widget cards live in Today View; home keeps an iOS-clean icon grid.
+        c.showClock = false;
+        // v1.1.0: the big widget cards live in the left Today View page — the home grid stays
+        // a clean, full iOS icon grid by default. They can still be turned on here.
+        c.showBattery = false;
+        c.showStorage = false;
+        c.showMemo = false;
+        c.showDday = false;
+        c.showIsland = false;
         c.memo = "";
         c.ddayTitle = "리센느 컴백";
         c.ddayDate = "";
@@ -92,6 +111,10 @@ public final class LauncherConfig {
         c.dockCount = dockCount;
         c.clockStyle = clockStyle;
         c.accent = accent;
+        c.iconStyle = iconStyle;
+        c.assistiveTouch = assistiveTouch;
+        c.homeTopWidgets = homeTopWidgets;
+        c.homeClockWidget = homeClockWidget;
         c.showClock = showClock;
         c.showBattery = showBattery;
         c.showStorage = showStorage;
@@ -117,6 +140,8 @@ public final class LauncherConfig {
         dockCount = (dockCount == 5) ? 5 : 4;
         clockStyle = LauncherLogic.clamp(clockStyle, 0, CLOCK_STYLE_COUNT - 1);
         accent = LauncherLogic.clamp(accent, 0, ACCENT_COUNT - 1);
+        iconStyle = LauncherLogic.clamp(iconStyle, 0, ICON_STYLE_COUNT - 1);
+        homeClockWidget = homeClockWidget == 1 ? 1 : 0;
         memo = memo == null ? "" : memo;
         ddayTitle = ddayTitle == null ? "" : ddayTitle;
         ddayDate = ddayDate == null ? "" : ddayDate.trim();
@@ -124,6 +149,24 @@ public final class LauncherConfig {
             ddayDate = "";
         }
         return this;
+    }
+
+    /** "default" / "dark" / "tinted" for JSON. */
+    public static String iconStyleId(int style) {
+        int i = LauncherLogic.clamp(style, 0, ICON_STYLE_COUNT - 1);
+        return ICON_STYLE_IDS[i];
+    }
+
+    /** Parses an icon style from its id, name or number; unknown → 0 (default). */
+    public static int parseIconStyle(Object raw) {
+        if (raw == null) return 0;
+        if (raw instanceof Number) return LauncherLogic.clamp((int) Math.round(((Number) raw).doubleValue()), 0, ICON_STYLE_COUNT - 1);
+        String s = String.valueOf(raw).trim().toLowerCase(java.util.Locale.ROOT);
+        for (int i = 0; i < ICON_STYLE_IDS.length; i++) {
+            if (ICON_STYLE_IDS[i].equals(s)) return i;
+        }
+        try { return LauncherLogic.clamp(Integer.parseInt(s), 0, ICON_STYLE_COUNT - 1); } catch (Exception ignored) { }
+        return 0;
     }
 
     /**
@@ -156,6 +199,10 @@ public final class LauncherConfig {
         m.put("dockCount", dockCount);
         m.put("clockStyle", clockStyle);
         m.put("accent", accent);
+        m.put("iconStyle", iconStyleId(iconStyle));
+        m.put("assistiveTouch", assistiveTouch);
+        m.put("homeTopWidgets", homeTopWidgets);
+        m.put("homeClockWidget", homeClockWidget);
         m.put("showClock", showClock);
         m.put("showBattery", showBattery);
         m.put("showStorage", showStorage);
@@ -185,6 +232,10 @@ public final class LauncherConfig {
         c.dockCount = MiniJson.integer(m, "dockCount", c.dockCount);
         c.clockStyle = MiniJson.integer(m, "clockStyle", c.clockStyle);
         c.accent = MiniJson.integer(m, "accent", c.accent);
+        c.iconStyle = parseIconStyle(m.get("iconStyle"));
+        c.assistiveTouch = MiniJson.bool(m, "assistiveTouch", c.assistiveTouch);
+        c.homeTopWidgets = MiniJson.bool(m, "homeTopWidgets", c.homeTopWidgets);
+        c.homeClockWidget = MiniJson.integer(m, "homeClockWidget", c.homeClockWidget);
         c.showClock = MiniJson.bool(m, "showClock", c.showClock);
         c.showBattery = MiniJson.bool(m, "showBattery", c.showBattery);
         c.showStorage = MiniJson.bool(m, "showStorage", c.showStorage);
@@ -214,6 +265,10 @@ public final class LauncherConfig {
                 && dockCount == c.dockCount
                 && clockStyle == c.clockStyle
                 && accent == c.accent
+                && iconStyle == c.iconStyle
+                && assistiveTouch == c.assistiveTouch
+                && homeTopWidgets == c.homeTopWidgets
+                && homeClockWidget == c.homeClockWidget
                 && showClock == c.showClock
                 && showBattery == c.showBattery
                 && showStorage == c.showStorage
@@ -240,6 +295,8 @@ public final class LauncherConfig {
         h = h * 31 + dockCount;
         h = h * 31 + clockStyle;
         h = h * 31 + accent;
+        h = h * 31 + iconStyle;
+        h = h * 31 + (assistiveTouch ? 1 : 0);
         return h;
     }
 }

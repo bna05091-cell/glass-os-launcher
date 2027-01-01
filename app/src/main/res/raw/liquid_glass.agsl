@@ -1,0 +1,39 @@
+uniform shader content;
+uniform float2 resolution;
+uniform float radius;
+uniform float time;
+
+// iOS 26 liquid glass: curved-edge refraction with slight chromatic dispersion, a soft specular
+// sweep and a delicate rim light. Sampled from the (already blurred) backdrop slice.
+half4 main(float2 p) {
+    float2 res = max(resolution, float2(1.0, 1.0));
+    float2 uv = p / res;
+    float2 c = uv - 0.5;
+    float edge = min(min(p.x, res.x - p.x), min(p.y, res.y - p.y));
+    float r = max(radius * 0.55, 1.0);
+    float nearEdge = 1.0 - smoothstep(0.0, r, edge);
+    float2 dir = normalize(c + float2(0.0001, 0.0001));
+    float bend = nearEdge * nearEdge;
+
+    // refraction: sample offset grows toward the curved rim, with red/blue dispersion
+    float2 offR = dir * bend * 0.023 * res;
+    float2 offB = dir * bend * 0.017 * res;
+    half4 mid = content.eval(p + dir * bend * 0.020 * res);
+    half red = content.eval(p + offR).r;
+    half blue = content.eval(p + offB).b;
+    half4 col = half4(red, mid.g, blue, mid.a);
+
+    // gentle contrast lift inside the glass so content stays crisp
+    col.rgb = saturate((col.rgb - 0.5) * 1.06 + 0.5);
+
+    // specular sweep from the top-left + soft focal glow
+    float sweep = smoothstep(0.70, 0.0, uv.y + uv.x * 0.22) * 0.045;
+    float focal = pow(max(0.0, 1.0 - length(c * float2(1.0, 1.9))), 3.2) * 0.035;
+    float caustic = pow(max(0.0, sin((uv.x * 1.4 + uv.y * 1.1) * 3.14159 + time * 0.35)), 16.0) * 0.020;
+    float rim = (1.0 - smoothstep(0.0, 2.8, edge)) * 0.14;
+    float innerRim = (smoothstep(2.5, 5.5, edge) * (1.0 - smoothstep(5.5, 9.0, edge))) * 0.035;
+    float add = max(0.0, sweep + focal + caustic) + rim + innerRim;
+    col.rgb = saturate(col.rgb + half3(add, add, add));
+    col.a = 1.0;
+    return col;
+}

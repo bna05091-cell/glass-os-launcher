@@ -5,4 +5,13 @@
     <string name="lock_notif_title">GlassOS 잠금화면 켜짐</string>
     <string name="lock_notif_text">화면을 켜면 아이폰 스타일 잠금화면이 나타납니다 · 100% 오프라인</string>
     <string name="lock_notif_stop">잠금화면 끄기</string>
+    <string name="assistive_channel">AssistiveTouch</string>
+    <string name="assistive_channel_desc">화면 가장자리의 떠다니는 유리 버튼</string>
+    <string name="assistive_notif_title">AssistiveTouch 켜짐</string>
+    <string name="assistive_notif_text">가장자리 유리 버튼으로 홈 · 최근 앱 · 제어 센터를 한 손으로</string>
+    <string name="assistive_notif_stop">AssistiveTouch 끄기</string>
+    <string name="notif_listener_label">GlassOS 알림 배지</string>
+    <string name="accessibility_service_label">GlassOS 시스템 제어 (AssistiveTouch)</string>
+    <string name="accessibility_service_summary">뒤로가기 · 홈 · 최근 앱 · 알림창 · 화면 잠금만 실행합니다</string>
+    <string name="accessibility_service_description">AssistiveTouch와 제어 센터에서 뒤로가기, 홈, 최근 앱, 알림창 열기, 화면 잠금을 실행하기 위해 사용해요. 화면 내용이나 텍스트는 읽지 않고, 어떤 데이터도 외부로 보내지 않아요.</string>
 </resources>

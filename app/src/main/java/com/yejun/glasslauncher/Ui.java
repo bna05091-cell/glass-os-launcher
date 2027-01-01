@@ -1,7 +1,10 @@
 package com.yejun.glasslauncher;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.ColorStateList;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
@@ -19,16 +22,27 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.TextView;
 
-/** Small UI helpers shared by the liquid-glass screens. */
+/** Small UI helpers shared by the frozen-glass screens. */
 public final class Ui {
     private Ui() { }
 
+    public static final Typeface TF_THIN = Typeface.create("sans-serif-thin", Typeface.NORMAL);
     public static final Typeface TF_LIGHT = Typeface.create("sans-serif-light", Typeface.NORMAL);
     public static final Typeface TF_REG = Typeface.create("sans-serif", Typeface.NORMAL);
     public static final Typeface TF_MED = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     public static final Typeface TF_BOLD = Typeface.create("sans-serif", Typeface.BOLD);
     public static final Typeface TF_BLACK = Typeface.create("sans-serif-black", Typeface.NORMAL);
     public static final Typeface TF_SERIF = Typeface.create("serif", Typeface.NORMAL);
+
+    public static final int HAIRLINE = 0x26FFFFFF;       // barely visible white hairline (iOS)
+    public static final int CARD_DARK = 0xE61C1C1E;      // iOS grouped background
+    public static final int CARD_DARK_SOFT = 0xCC2C2C2E; // iOS secondary grouped background
+    public static final int TEXT_PRIMARY = 0xFFFFFFFF;
+    public static final int TEXT_SECONDARY = 0x99FFFFFF;
+    public static final int TEXT_TERTIARY = 0x66FFFFFF;
+    public static final int SYSTEM_RED = 0xFFFF453A;
+    public static final int SYSTEM_GREEN = 0xFF30D158;
+    public static final int SYSTEM_ORANGE = 0xFFFF9F0A;
 
     public static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
@@ -53,7 +67,8 @@ public final class Ui {
     }
 
     public static void softShadow(TextView t, float radiusPx, int color) {
-        t.setShadowLayer(radiusPx, 0f, radiusPx * 0.18f, color);
+        if (t == null) return;
+        try { t.setShadowLayer(radiusPx, 0f, radiusPx * 0.18f, color); } catch (Throwable ignored) { }
     }
 
     public static GradientDrawable roundRect(int fill, int strokeWidthPx, int strokeColor, float radiusPx) {
@@ -63,6 +78,19 @@ public final class Ui {
         d.setCornerRadius(radiusPx);
         if (strokeWidthPx > 0) d.setStroke(strokeWidthPx, strokeColor);
         return d;
+    }
+
+    public static GradientDrawable oval(int fill, int strokeWidthPx, int strokeColor) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(fill);
+        if (strokeWidthPx > 0) d.setStroke(strokeWidthPx, strokeColor);
+        return d;
+    }
+
+    /** iOS grouped inset list card: dark #1C1C1E with a 0.5dp hairline. */
+    public static GradientDrawable darkCard(Context c, float radiusDp) {
+        return roundRect(CARD_DARK, Math.max(1, dp(c, 0.5f)), HAIRLINE, dpf(c, radiusDp));
     }
 
     public static GradientDrawable verticalGradient(int top, int bottom, float radiusPx) {
@@ -98,6 +126,7 @@ public final class Ui {
     }
 
     public static void pressable(View v, float pressedScale) {
+        if (v == null) return;
         v.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View view, MotionEvent event) {
@@ -117,29 +146,54 @@ public final class Ui {
         });
     }
 
-    /** Applies GPU blur to a view's own drawing on Android 12+ (API 31). No-op below. */
+    /** Applies GPU blur to a view's own drawing on Android 12+ (API 31). Never throws. */
     public static void setBlur(View v, float radiusPx) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                if (radiusPx <= 0.01f) v.setRenderEffect(null);
-                else v.setRenderEffect(RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP));
-            } catch (Throwable ignored) { }
+        if (v == null) return;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        try {
+            if (!(radiusPx >= 1f)) {
+                v.setRenderEffect(null);
+            } else {
+                float r = Math.min(radiusPx, 60f);
+                v.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP));
+            }
+        } catch (Throwable ignored) {
+            try { v.setRenderEffect(null); } catch (Throwable ignored2) { }
         }
+    }
+
+    /** Runs the animation on a hardware layer for buttery 90/120Hz frames, then releases it. */
+    public static void withHardwareLayer(View v, long durationMs) {
+        if (v == null) return;
+        try {
+            v.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            v.postDelayed(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (v.getLayerType() == View.LAYER_TYPE_HARDWARE) v.setLayerType(View.LAYER_TYPE_NONE, null);
+                    } catch (Throwable ignored) { }
+                }
+            }, Math.max(60L, durationMs));
+        } catch (Throwable ignored) { }
     }
 
     /** Springy entrance: fade + slide up with a gentle overshoot. */
     public static void springIn(View v, long startDelay, float startTranslationY) {
+        if (v == null) return;
         v.setAlpha(0f);
         v.setTranslationY(startTranslationY);
         v.animate().alpha(1f).translationY(0f).setStartDelay(startDelay)
-                .setDuration(380).setInterpolator(new OvershootInterpolator(1.1f)).start();
+                .setDuration(380).setInterpolator(new OvershootInterpolator(1.1f)).withLayer().start();
+        withHardwareLayer(v, startDelay + 460);
     }
 
     public static void fadeSlideIn(View v, long startDelay, float startTranslationY, long duration) {
+        if (v == null) return;
         v.setAlpha(0f);
         v.setTranslationY(startTranslationY);
         v.animate().alpha(1f).translationY(0f).setStartDelay(startDelay)
-                .setDuration(duration).setInterpolator(new DecelerateInterpolator(1.8f)).start();
+                .setDuration(duration).setInterpolator(new DecelerateInterpolator(1.8f)).withLayer().start();
+        withHardwareLayer(v, startDelay + duration + 80);
     }
 
     public static LinearLayoutParamsBuilder lp() {
@@ -172,8 +226,7 @@ public final class Ui {
     }
 
     public static android.widget.FrameLayout.LayoutParams flp(int w, int h, int gravity) {
-        android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(w, h, gravity);
-        return p;
+        return new android.widget.FrameLayout.LayoutParams(w, h, gravity);
     }
 
     public static android.widget.FrameLayout.LayoutParams flpMargins(int w, int h, int gravity, int l, int t, int r, int b) {
@@ -188,6 +241,7 @@ public final class Ui {
     }
 
     public static void setMargins(View v, int l, int t, int r, int b) {
+        if (v == null) return;
         ViewGroup.LayoutParams p = v.getLayoutParams();
         if (p instanceof ViewGroup.MarginLayoutParams) {
             ((ViewGroup.MarginLayoutParams) p).setMargins(l, t, r, b);
@@ -197,5 +251,56 @@ public final class Ui {
 
     public static int accentColor(Context c, LauncherConfig cfg) {
         return ThemePresets.accent(cfg == null ? 0 : cfg.accent);
+    }
+
+    // ---------------- Android 14 safe broadcast helpers ----------------
+
+    /**
+     * Registers a receiver with the mandatory RECEIVER_NOT_EXPORTED flag on Android 13+/14+
+     * (targetSdk 34 throws SecurityException when the flag is omitted). Never throws.
+     */
+    public static boolean safeRegisterReceiver(Context ctx, BroadcastReceiver receiver, IntentFilter filter) {
+        if (ctx == null || receiver == null || filter == null) return false;
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                ctx.registerReceiver(receiver, filter);
+            }
+            return true;
+        } catch (Throwable ignored) {
+            try {
+                ctx.registerReceiver(receiver, filter);
+                return true;
+            } catch (Throwable ignored2) {
+                return false;
+            }
+        }
+    }
+
+    public static void safeUnregisterReceiver(Context ctx, BroadcastReceiver receiver) {
+        if (ctx == null || receiver == null) return;
+        try { ctx.unregisterReceiver(receiver); } catch (Throwable ignored) { }
+    }
+
+    /** Reads the sticky battery broadcast safely on every API level (null when unavailable). */
+    public static Intent stickyBattery(Context ctx) {
+        if (ctx == null) return null;
+        IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) return ctx.registerReceiver(null, f, Context.RECEIVER_NOT_EXPORTED);
+            return ctx.registerReceiver(null, f);
+        } catch (Throwable ignored) {
+            try { return ctx.registerReceiver(null, f); } catch (Throwable ignored2) { return null; }
+        }
+    }
+
+    /** Small mono SF-symbols style glyph view. */
+    public static GlyphView glyph(Context c, int type, int color, float sizeDp) {
+        return new GlyphView(c, type, color, sizeDp);
+    }
+
+    public static int colorWithAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | ((Math.max(0, Math.min(255, alpha))) << 24);
     }
 }

@@ -33,6 +33,23 @@ public final class GlyphView extends View {
     public static final int STORAGE = 21;
     public static final int MEMO = 22;
     public static final int DDAY = 23;
+    public static final int CELLULAR = 24;
+    public static final int PLAY = 25;
+    public static final int PAUSE = 26;
+    public static final int NEXT = 27;
+    public static final int PREVIOUS = 28;
+    public static final int TIMER = 29;
+    public static final int CALCULATOR = 30;
+    public static final int TODAY = 31;
+    public static final int LIBRARY = 32;
+    public static final int CALENDAR = 33;
+    public static final int CHECK = 34;
+    public static final int FOLDER = 35;
+    public static final int PLUS = 36;
+    public static final int CHEVRON_LEFT = 37;
+    public static final int BOLT = 38;
+    public static final int WEATHER = 39;
+    public static final int ALARM = 40;
 
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -283,6 +300,145 @@ public final class GlyphView extends View {
                 c.drawLine(8f, 3f, 8f, 6.6f, stroke);
                 c.drawLine(16f, 3f, 16f, 6.6f, stroke);
                 c.drawCircle(12f, 15.2f, 1.5f, fill);
+                break;
+            case CELLULAR:
+                c.drawRoundRect(new RectF(4f, 14f, 7.2f, 20f), 1.2f, 1.2f, fill);
+                c.drawRoundRect(new RectF(9.2f, 10.5f, 12.4f, 20f), 1.2f, 1.2f, fill);
+                c.drawRoundRect(new RectF(14.4f, 7f, 17.6f, 20f), 1.2f, 1.2f, fill);
+                c.drawRoundRect(new RectF(19.6f, 3.5f, 22.8f, 20f), 1.2f, 1.2f, fill);
+                break;
+            case PLAY:
+                path.reset();
+                path.moveTo(7.5f, 4.5f);
+                path.lineTo(19.5f, 12f);
+                path.lineTo(7.5f, 19.5f);
+                path.close();
+                c.drawPath(path, fill);
+                break;
+            case PAUSE:
+                c.drawRoundRect(new RectF(6.5f, 4.5f, 10.2f, 19.5f), 1.2f, 1.2f, fill);
+                c.drawRoundRect(new RectF(13.8f, 4.5f, 17.5f, 19.5f), 1.2f, 1.2f, fill);
+                break;
+            case NEXT:
+                path.reset();
+                path.moveTo(5.5f, 5.5f);
+                path.lineTo(14f, 12f);
+                path.lineTo(5.5f, 18.5f);
+                path.close();
+                c.drawPath(path, fill);
+                path.reset();
+                path.moveTo(13.5f, 5.5f);
+                path.lineTo(22f, 12f);
+                path.lineTo(13.5f, 18.5f);
+                path.close();
+                c.drawPath(path, fill);
+                break;
+            case PREVIOUS:
+                path.reset();
+                path.moveTo(18.5f, 5.5f);
+                path.lineTo(10f, 12f);
+                path.lineTo(18.5f, 18.5f);
+                path.close();
+                c.drawPath(path, fill);
+                path.reset();
+                path.moveTo(10.5f, 5.5f);
+                path.lineTo(2f, 12f);
+                path.lineTo(10.5f, 18.5f);
+                path.close();
+                c.drawPath(path, fill);
+                break;
+            case TIMER:
+                c.drawCircle(12f, 13.6f, 7.4f, stroke);
+                c.drawLine(12f, 13.6f, 12f, 9.2f, stroke);
+                c.drawLine(12f, 13.6f, 15f, 15.4f, stroke);
+                c.drawLine(9.4f, 3.6f, 14.6f, 3.6f, stroke);
+                c.drawLine(12f, 3.6f, 12f, 6.2f, stroke);
+                break;
+            case CALCULATOR:
+                c.drawRoundRect(new RectF(5f, 2.8f, 19f, 21.2f), 3.4f, 3.4f, stroke);
+                c.drawRoundRect(new RectF(8f, 5.6f, 16f, 9.4f), 1.2f, 1.2f, fill);
+                c.drawCircle(9f, 13.2f, 1.25f, fill);
+                c.drawCircle(12f, 13.2f, 1.25f, fill);
+                c.drawCircle(15f, 13.2f, 1.25f, fill);
+                c.drawCircle(9f, 17.4f, 1.25f, fill);
+                c.drawCircle(12f, 17.4f, 1.25f, fill);
+                c.drawCircle(15f, 17.4f, 1.25f, fill);
+                break;
+            case TODAY:
+                // widget grid glyph: one large tile + two small (Today View indicator)
+                c.drawRoundRect(new RectF(3.5f, 3.5f, 12.2f, 20.5f), 3.0f, 3.0f, stroke);
+                c.drawRoundRect(new RectF(14.5f, 3.5f, 20.5f, 10.5f), 2.4f, 2.4f, stroke);
+                c.drawRoundRect(new RectF(14.5f, 12.8f, 20.5f, 20.5f), 2.4f, 2.4f, stroke);
+                break;
+            case LIBRARY:
+                c.drawRoundRect(new RectF(3.5f, 3.5f, 10.2f, 10.2f), 2.4f, 2.4f, fill);
+                c.drawRoundRect(new RectF(13.8f, 3.5f, 20.5f, 10.2f), 2.4f, 2.4f, fill);
+                c.drawRoundRect(new RectF(3.5f, 13.8f, 10.2f, 20.5f), 2.4f, 2.4f, fill);
+                c.drawRoundRect(new RectF(13.8f, 13.8f, 20.5f, 20.5f), 2.4f, 2.4f, fill);
+                break;
+            case CALENDAR:
+                c.drawRoundRect(new RectF(3.4f, 5f, 20.6f, 20.6f), 3.4f, 3.4f, stroke);
+                c.drawLine(3.4f, 9.8f, 20.6f, 9.8f, stroke);
+                c.drawLine(8f, 3f, 8f, 6.6f, stroke);
+                c.drawLine(16f, 3f, 16f, 6.6f, stroke);
+                break;
+            case CHECK:
+                path.reset();
+                path.moveTo(5f, 12.5f);
+                path.lineTo(10f, 17.5f);
+                path.lineTo(19.5f, 7f);
+                c.drawPath(path, stroke);
+                break;
+            case FOLDER:
+                path.reset();
+                path.moveTo(3.2f, 7.2f);
+                path.lineTo(9.4f, 7.2f);
+                path.lineTo(11.4f, 9.4f);
+                path.lineTo(20.8f, 9.4f);
+                path.lineTo(20.8f, 19.2f);
+                path.lineTo(3.2f, 19.2f);
+                path.close();
+                c.drawPath(path, stroke);
+                break;
+            case PLUS:
+                c.drawLine(12f, 5f, 12f, 19f, stroke);
+                c.drawLine(5f, 12f, 19f, 12f, stroke);
+                break;
+            case CHEVRON_LEFT:
+                path.reset();
+                path.moveTo(15f, 4.5f);
+                path.lineTo(7.5f, 12f);
+                path.lineTo(15f, 19.5f);
+                c.drawPath(path, stroke);
+                break;
+            case BOLT:
+                path.reset();
+                path.moveTo(13.2f, 2.6f);
+                path.lineTo(5.4f, 13.4f);
+                path.lineTo(11.2f, 13.4f);
+                path.lineTo(10.2f, 21.4f);
+                path.lineTo(18.6f, 10.2f);
+                path.lineTo(12.6f, 10.2f);
+                path.close();
+                c.drawPath(path, fill);
+                break;
+            case WEATHER:
+                c.drawCircle(9f, 9f, 3.6f, stroke);
+                for (int i = 0; i < 8; i++) {
+                    double a = Math.toRadians(i * 45.0);
+                    c.drawLine((float) (9 + Math.cos(a) * 5.4), (float) (9 + Math.sin(a) * 5.4),
+                            (float) (9 + Math.cos(a) * 7.2), (float) (9 + Math.sin(a) * 7.2), stroke);
+                }
+                path.reset();
+                path.addRoundRect(new RectF(9f, 13.4f, 21f, 19.6f), 3.1f, 3.1f, Path.Direction.CW);
+                c.drawPath(path, fill);
+                break;
+            case ALARM:
+                c.drawCircle(12f, 13f, 7f, stroke);
+                c.drawLine(12f, 13f, 12f, 9f, stroke);
+                c.drawLine(12f, 13f, 14.6f, 14.8f, stroke);
+                c.drawLine(4.4f, 5.2f, 8f, 3f, stroke);
+                c.drawLine(19.6f, 5.2f, 16f, 3f, stroke);
                 break;
             default:
                 c.drawCircle(12f, 12f, 6f, stroke);

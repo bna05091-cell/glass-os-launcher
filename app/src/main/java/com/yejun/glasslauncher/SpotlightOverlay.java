@@ -55,7 +55,7 @@ public final class SpotlightOverlay extends FrameLayout {
         row.addView(new GlyphView(host, GlyphView.SEARCH, 0xCCFFFFFF, 19f));
         input = new EditText(host);
         input.setBackground(null);
-        input.setHint("스포트라이트 검색 · 초성 ㄹㅅㄴ");
+        input.setHint("검색 · 초성 ㄹㅅㄴ");
         input.setHintTextColor(0x88FFFFFF);
         input.setTextColor(0xFFFFFFFF);
         input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f);
@@ -184,6 +184,7 @@ public final class SpotlightOverlay extends FrameLayout {
         row.setBackground(Ui.ripple(Ui.roundRect(0, 0, 0, Ui.dp(host, 14f)), 0x2EFFFFFF));
         SquircleIconView icon = new SquircleIconView(host);
         icon.setIcon(app.icon);
+        host.applyIconStyle(icon);
         row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(host, 36f), Ui.dp(host, 36f)));
         TextView label = Ui.text(host, app.label, 15.5f, 0xFFFFFFFF, Ui.TF_REG);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, -2, 1f);

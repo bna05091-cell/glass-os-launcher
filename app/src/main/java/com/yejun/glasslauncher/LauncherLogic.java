@@ -217,6 +217,41 @@ public final class LauncherLogic {
         return String.format(Locale.US, "%s %d:%02d", ampm, h12, m);
     }
 
+    /**
+     * iOS-style numeric clock: the big digits only. 24-hour mode → "15:05"; 12-hour mode → "3:05"
+     * (AM/PM is shown separately as a small label via {@link #formatAmPm(int)}).
+     */
+    public static String formatClockNumeric(int hour, int minute, boolean use24h) {
+        int h = ((hour % 24) + 24) % 24;
+        int m = ((minute % 60) + 60) % 60;
+        if (use24h) return String.format(Locale.US, "%02d:%02d", h, m);
+        int h12 = h % 12;
+        if (h12 == 0) h12 = 12;
+        return String.format(Locale.US, "%d:%02d", h12, m);
+    }
+
+    /** "오전" / "오후" for a 24-hour value. */
+    public static String formatAmPm(int hour) {
+        int h = ((hour % 24) + 24) % 24;
+        return h < 12 ? "오전" : "오후";
+    }
+
+    /**
+     * Month calendar grid for the Today View mini calendar: 6 weeks × 7 days (Sunday first),
+     * 0 = empty cell, 1..daysInMonth = day of month. Invalid months yield an all-zero grid.
+     */
+    public static int[] calendarMonthCells(int year, int month) {
+        int[] cells = new int[42];
+        if (month < 1 || month > 12) return cells;
+        int days = daysInMonth(year, month);
+        int firstDow = (int) Math.floorMod(epochDay(year, month, 1) + 4, 7); // 0 = Sunday
+        for (int d = 1; d <= days; d++) {
+            int idx = firstDow + d - 1;
+            if (idx < 42) cells[idx] = d;
+        }
+        return cells;
+    }
+
     public static String formatDateKorean(int year, int month, int day) {
         long epoch = epochDay(year, month, day);
         int dow = (int) Math.floorMod(epoch + 4, 7); // 1970-01-01 was Thursday (4)
@@ -294,16 +329,19 @@ public final class LauncherLogic {
 
     // ---------------- glass / visuals helpers ----------------
 
-    /** Glass card fill alpha (0..255) for the top of the gradient, from 0..100 opacity. */
+    /**
+     * Frosted glass fill alpha (0..255): a restrained Apple-like tint. 0 → 10 (#0A), 55 → 27 (#1B),
+     * 100 → 41 (#29). Never opaque plastic.
+     */
     public static int glassFillAlpha(int opacity) {
         double t = clamp(opacity, 0, 100) / 100.0;
-        return (int) Math.round(255.0 * (0.06 + 0.22 * t));
+        return (int) Math.round(255.0 * (0.04 + 0.12 * t));
     }
 
-    /** Glass border alpha (0..255) from 0..100 brightness. */
+    /** Hairline glass border alpha (0..255): 0 → 8, 55 → 20, 100 → 31. Barely visible, like iOS. */
     public static int glassBorderAlpha(int brightness) {
         double t = clamp(brightness, 0, 100) / 100.0;
-        return (int) Math.round(255.0 * (0.08 + 0.34 * t));
+        return (int) Math.round(255.0 * (0.03 + 0.09 * t));
     }
 
     public static int storageUsedPercent(long total, long free) {

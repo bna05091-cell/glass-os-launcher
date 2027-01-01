@@ -19,6 +19,7 @@ public final class LauncherStore {
     private static final String KEY_WELCOME = "welcome_done";
     private static final String KEY_LOCK_ENABLED = "lock_service_enabled";
     private static final String KEY_BANNER_DISMISSED = "perm_banner_dismissed";
+    private static final String KEY_ASSISTIVE = "assistive_touch_enabled";
     private static final int MAX_UNDO = 20;
     private static final int MAX_RECENT = 8;
 
@@ -119,6 +120,10 @@ public final class LauncherStore {
 
     public boolean isPermBannerDismissed() { return sp.getBoolean(KEY_BANNER_DISMISSED, false); }
     public void setPermBannerDismissed(boolean v) { sp.edit().putBoolean(KEY_BANNER_DISMISSED, v).apply(); }
+
+    /** AssistiveTouch floating button — OFF by default (editor toggle). */
+    public boolean isAssistiveTouchEnabled() { return sp.getBoolean(KEY_ASSISTIVE, false); }
+    public void setAssistiveTouch(boolean v) { sp.edit().putBoolean(KEY_ASSISTIVE, v).apply(); }
 
     public int undoLimit() { return MAX_UNDO; }
 

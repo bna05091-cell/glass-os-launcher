@@ -1,0 +1,33 @@
+uniform float2 resolution;
+uniform float time;
+uniform half4 colorA;
+uniform half4 colorB;
+uniform float intensity;
+
+float hash21(float2 p) {
+    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise2(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + float2(1.0, 0.0)), u.x),
+               mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x), u.y);
+}
+
+half4 main(float2 p) {
+    float2 res = max(resolution, float2(1.0, 1.0));
+    float2 uv = p / res;
+    float aspect = res.x / res.y;
+    float2 q = float2(uv.x * aspect * 2.4, uv.y * 2.2);
+    float t = time * 0.05;
+    float w = noise2(q * 1.35 + float2(t, -t * 0.55)) * 0.62
+            + noise2(q * 2.9 + float2(-t * 0.7, t * 0.35)) * 0.38;
+    float band = smoothstep(0.46, 0.96, w);
+    // ribbon lives in the upper sky, fading away toward the dock
+    float sky = smoothstep(1.02, 0.18, uv.y) * smoothstep(-0.55, 0.10, uv.y - 0.05);
+    float a = band * sky * intensity;
+    half3 rgb = mix(colorA.rgb, colorB.rgb, smoothstep(0.30, 0.92, w));
+    return half4(rgb, half(a));
+}

@@ -10,5 +10,6 @@ mkdir -p "$OUT"
 SRC="$ROOT/app/src/main/java/com/yejun/glasslauncher"
 "$JAVAC" -encoding UTF-8 -d "$OUT" \
   "$SRC/MiniJson.java" "$SRC/LauncherConfig.java" "$SRC/LauncherLogic.java" "$SRC/AppLayout.java" \
+  "$SRC/AppFolder.java" "$SRC/BadgeLogic.java" \
   "$ROOT/jvm-tests/GlassLauncherTest.java"
 "$JAVA" -Dfile.encoding=UTF-8 -cp "$OUT" GlassLauncherTest

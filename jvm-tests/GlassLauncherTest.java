@@ -1,4 +1,6 @@
 import com.yejun.glasslauncher.AppLayout;
+import com.yejun.glasslauncher.AppFolder;
+import com.yejun.glasslauncher.BadgeLogic;
 import com.yejun.glasslauncher.LauncherConfig;
 import com.yejun.glasslauncher.LauncherLogic;
 import com.yejun.glasslauncher.MiniJson;
@@ -51,6 +53,10 @@ public final class GlassLauncherTest {
         testDatesAndDday();
         testVisualHelpers();
         testCategories();
+        testFolders();
+        testBadgeLogic();
+        testCalendarAndClock();
+        testIconStyleAndNewConfig();
 
         System.out.println();
         System.out.println("GlassOS Launcher — JVM tests: " + (checks - failures) + "/" + checks + " checks passed");
@@ -101,13 +107,18 @@ public final class GlassLauncherTest {
         eq(d.bgPreset, 0, "default bg preset");
         eq(d.columns, 4, "default columns");
         eq(d.dockCount, 4, "default dock count");
-        eq(d.clockStyle, 1, "default clock style");
+        eq(d.clockStyle, 0, "default clock style");
         eq(d.accent, 0, "default accent");
-        check(d.showClock && d.showBattery && d.showStorage && d.showMemo && d.showDday, "default widgets on");
+        check(!d.showClock && !d.showBattery && !d.showStorage && !d.showMemo && !d.showDday, "home widget cards off by default (they live in Today View)");
+        check(d.homeTopWidgets, "home top square widgets on by default");
+        eq(d.homeClockWidget, 0, "default right widget is the dark calendar");
+        eq(d.iconStyle, 0, "default icon style");
+        check(!d.assistiveTouch, "assistive touch off by default");
         eq(d.ddayTitle, "리센느 컴백", "default dday title");
         eq(d.ddayDate, "", "default dday date empty");
-        eq(d.cornerRadiusDp, 26, "default corner radius");
-        eq(d.iconSizeDp, 52, "default icon size");
+        eq(d.cornerRadiusDp, 24, "default corner radius");
+        eq(d.iconSizeDp, 60, "default icon size");
+        eq(d.clockStyle, 0, "default clock style is the thin iOS one");
 
         // round-trip
         LauncherConfig c = d.copy();
@@ -128,12 +139,21 @@ public final class GlassLauncherTest {
         c.memo = "수학 숙제 하기";
         c.ddayTitle = "수능";
         c.ddayDate = "2027-11-18";
+        c.iconStyle = 2;
+        c.assistiveTouch = true;
+        c.homeTopWidgets = false;
+        c.homeClockWidget = 1;
         String json = c.toJson();
         LauncherConfig back = LauncherConfig.fromJson(json);
         check(c.equals(back), "config JSON round-trip equality");
         eq(back.memo, "수학 숙제 하기", "memo preserved");
         eq(back.ddayDate, "2027-11-18", "dday date preserved");
         eq(back.photoUri, "content://media/external/images/1", "photo uri preserved");
+        eq(back.iconStyle, 2, "icon style preserved");
+        check(back.assistiveTouch, "assistive touch preserved");
+        check(!back.homeTopWidgets, "homeTopWidgets preserved");
+        eq(back.homeClockWidget, 1, "homeClockWidget preserved");
+        check(json.contains("\"iconStyle\":\"tinted\""), "iconStyle serialized as string id");
 
         // tolerant parsing
         LauncherConfig none = LauncherConfig.fromJson(null);
@@ -160,7 +180,7 @@ public final class GlassLauncherTest {
         bad.ddayTitle = null;
         bad.ddayDate = "2027-02-30";
         bad.sanitize();
-        eq(bad.bgPreset, 4, "bgPreset clamped high");
+        eq(bad.bgPreset, 9, "bgPreset clamped high (10 presets)");
         eq(bad.photoUri, "", "null photo -> empty");
         eq(bad.bgBlur, 100, "blur clamped high");
         eq(bad.glassOpacity, 0, "opacity clamped low");
@@ -209,10 +229,11 @@ public final class GlassLauncherTest {
         LauncherConfig reset = LauncherConfig.restoreDefaultsKeepingContent(cur);
         eq(reset.bgPreset, 0, "reset restores bg");
         eq(reset.columns, 4, "reset restores columns");
-        eq(reset.iconSizeDp, 52, "reset restores icon size");
+        eq(reset.iconSizeDp, 60, "reset restores icon size");
         eq(reset.accent, 0, "reset restores accent");
-        check(reset.showBattery, "reset restores widget toggle");
-        check(reset.showIsland, "reset restores island toggle");
+        check(!reset.showBattery, "reset restores widget toggle (off by default)");
+        check(!reset.showIsland, "reset restores island toggle (off by default)");
+        check(reset.homeTopWidgets, "reset restores home top widgets on");
         eq(reset.memo, "메모 유지", "reset keeps memo");
         eq(reset.ddayTitle, "내 디데이", "reset keeps dday title");
         eq(reset.ddayDate, "2027-05-09", "reset keeps dday date");
@@ -623,15 +644,15 @@ public final class GlassLauncherTest {
         eq(LauncherLogic.clamp(-1, 0, 10), 0, "clamp low");
         eq(LauncherLogic.clamp(99, 0, 10), 10, "clamp high");
 
-        eq(LauncherLogic.glassFillAlpha(0), 15, "fill alpha at 0");
-        eq(LauncherLogic.glassFillAlpha(100), 71, "fill alpha at 100");
-        eq(LauncherLogic.glassFillAlpha(55), 46, "fill alpha at 55");
+        eq(LauncherLogic.glassFillAlpha(0), 10, "fill alpha at 0");
+        eq(LauncherLogic.glassFillAlpha(100), 41, "fill alpha at 100");
+        eq(LauncherLogic.glassFillAlpha(55), 27, "fill alpha at 55");
         check(LauncherLogic.glassFillAlpha(-5) == LauncherLogic.glassFillAlpha(0), "fill alpha low clamp");
         check(LauncherLogic.glassFillAlpha(500) == LauncherLogic.glassFillAlpha(100), "fill alpha high clamp");
         check(LauncherLogic.glassFillAlpha(80) > LauncherLogic.glassFillAlpha(20), "fill alpha monotonic");
 
-        eq(LauncherLogic.glassBorderAlpha(0), 20, "border alpha at 0");
-        eq(LauncherLogic.glassBorderAlpha(100), 107, "border alpha at 100");
+        eq(LauncherLogic.glassBorderAlpha(0), 8, "border alpha at 0");
+        eq(LauncherLogic.glassBorderAlpha(100), 31, "border alpha at 100");
         check(LauncherLogic.glassBorderAlpha(90) > LauncherLogic.glassBorderAlpha(10), "border alpha monotonic");
         check(LauncherLogic.glassBorderAlpha(999) == LauncherLogic.glassBorderAlpha(100), "border clamp high");
 
@@ -668,6 +689,202 @@ public final class GlassLauncherTest {
                 LauncherLogic.CATEGORY_SNS, LauncherLogic.CATEGORY_MEDIA, LauncherLogic.CATEGORY_UTIL,
                 LauncherLogic.CATEGORY_GAME, LauncherLogic.CATEGORY_OTHER)), "categories complete");
         check(!LauncherLogic.appCategories().contains(LauncherLogic.CATEGORY_RECENT), "recent handled separately");
+    }
+
+
+
+    static void testFolders() {
+        System.out.println("[AppLayout folders]");
+        List<String> installed = new ArrayList<>(Arrays.asList("p1", "p2", "p3", "p4", "p5", "p6"));
+        AppLayout l = AppLayout.createDefault(installed, 4);
+        l.resizeDock(4);
+        for (int i = 0; i < 4; i++) l.clearDockSlot(i);
+        // create a folder from p2 -> takes p2's slot (index 1), p2 leaves the grid
+        String id = l.createFolderWith("p2", "소셜");
+        check(id != null, "create folder returns id");
+        check(AppLayout.isFolderToken(l.homeOrder.get(1)), "folder token occupies p2's original slot");
+        eq(AppLayout.folderIdFromToken(l.homeOrder.get(1)), id, "token carries folder id");
+        eq(l.findFolder(id).name, "소셜", "folder name set");
+        check(!l.homeOrder.contains("p2"), "packed app removed from home order");
+        check(!l.gridPackages(new HashSet<>(installed)).contains("p2"), "packed app hidden from gridPackages");
+        eq(l.gridEntries(new HashSet<>(installed)).get(1), AppLayout.folderToken(id), "gridEntries exposes folder token in place");
+
+        // add p4 to the same folder -> appended, removed from home order, no duplicates
+        check(l.addToFolder(id, "p4"), "add p4 to folder");
+        check(!l.addToFolder(id, "p4"), "duplicate add rejected");
+        eq(l.findFolder(id).size(), 2, "folder holds 2 apps");
+        check(!l.homeOrder.contains("p4"), "p4 removed from home order");
+        eq(l.homeOrder.size(), 5, "home order keeps 5 entries (4 apps + 1 folder token)");
+
+        // another folder cannot swallow p4 again (single-folder invariant)
+        String id2 = l.createFolderWith("p6", "게임");
+        check(l.addToFolder(id2, "p4"), "move p4 to second folder");
+        eq(l.findFolder(id).size(), 1, "p4 removed from first folder");
+        eq(l.findFolder(id2).size(), 2, "second folder has p4 + p6");
+
+        // rename
+        check(l.renameFolder(id, "  친구들  "), "rename folder trims");
+        eq(l.findFolder(id).name, "친구들", "renamed");
+        check(!l.renameFolder(id, "   "), "blank name rejected");
+        check(!l.renameFolder("nope", "x"), "unknown folder rejected");
+
+        // remove from folder -> returns next to its folder; folder emptied disappears
+        int tokenIdx = l.homeOrder.indexOf(AppLayout.folderToken(id2));
+        check(l.removeFromFolder(id2, "p4"), "remove p4 from folder 2");
+        eq(l.homeOrder.get(tokenIdx + 1), "p4", "p4 placed right after its folder");
+        check(!l.removeFromFolder(id2, "p4"), "removing again false");
+        check(l.removeFromFolder(id2, "p6"), "remove last app");
+        check(l.findFolder(id2) == null, "empty folder removed");
+        check(!l.homeOrder.contains(AppLayout.folderToken(id2)), "empty folder token removed");
+        check(l.homeOrder.contains("p6"), "last app restored to home");
+
+        // dissolve -> all apps return at the folder slot
+        l.addToFolder(id, "p1");
+        check(l.dissolveFolder(id), "dissolve folder");
+        check(l.findFolder(id) == null, "dissolved folder gone");
+        check(l.homeOrder.contains("p1") && l.homeOrder.contains("p2") && l.homeOrder.contains("p4"), "folder apps back on grid");
+
+        // ---- migration from v1.0.0 JSON (no folders key) ----
+        AppLayout legacy = AppLayout.fromJson("{\"dockCount\":4,\"homeOrder\":[\"a\",\"b\",\"c\"],\"dock\":[\"c\",\"\",\"\",\"\"],\"hidden\":[\"a\"]}");
+        check(legacy != null, "legacy json parses");
+        check(legacy.folders.isEmpty(), "legacy json yields no folders");
+        eq(legacy.homeOrder, Arrays.asList("a", "b", "c"), "legacy order preserved");
+        check(legacy.isHidden("a") && legacy.isInDock("c"), "legacy dock/hidden preserved");
+
+        // ---- folders JSON round-trip ----
+        AppLayout rt = AppLayout.createDefault(new ArrayList<>(Arrays.asList("a", "b", "c", "d")), 4);
+        for (int i = 0; i < 4; i++) rt.clearDockSlot(i);
+        String fid = rt.createFolderWith("b", "묶음");
+        rt.addToFolder(fid, "d");
+        AppLayout back = AppLayout.fromJson(rt.toJson());
+        check(back != null, "folder layout json parses");
+        eq(back.homeOrder, rt.homeOrder, "folder token order round-trip");
+        check(back.findFolder(fid) != null, "folder restored");
+        eq(back.findFolder(fid).packages, Arrays.asList("b", "d"), "folder packages round-trip");
+        eq(back.findFolder(fid).name, "묶음", "folder name round-trip");
+
+        // ---- reconcile: uninstall cleans folder; emptied folder removed; existing slots intact ----
+        List<String> inst2 = new ArrayList<>(Arrays.asList("a", "b", "c", "d", "e"));
+        check(back.reconcile(inst2, 4), "reconcile with new app e");
+        eq(back.homeOrder.get(back.homeOrder.size() - 1), "e", "new app appended at end next to folder");
+        List<String> before = new ArrayList<>(back.homeOrder);
+        check(!back.reconcile(inst2, 4), "no-op reconcile keeps folder state");
+        eq(back.homeOrder, before, "order untouched on no-op");
+        List<String> inst3 = new ArrayList<>(Arrays.asList("a", "c", "d", "e"));
+        check(back.reconcile(inst3, 4), "uninstall b detected");
+        check(back.findFolder(fid) != null && back.findFolder(fid).packages.equals(Arrays.asList("d")), "b removed from folder");
+        List<String> inst4 = new ArrayList<>(Arrays.asList("a", "c", "e"));
+        check(back.reconcile(inst4, 4), "uninstall d detected");
+        check(back.findFolder(fid) == null, "emptied folder deleted by reconcile");
+        check(!back.homeOrder.contains(AppLayout.folderToken(fid)), "empty folder token removed by reconcile");
+        eq(back.homeOrder.subList(0, 3), Arrays.asList("a", "c", "e"), "remaining apps keep their relative positions");
+
+        // dock app moved into a folder leaves the dock
+        AppLayout dockTest = AppLayout.createDefault(new ArrayList<>(Arrays.asList("a", "b", "c")), 4);
+        dockTest.setDockSlot(0, "a");
+        String f2 = dockTest.createFolderWith("a", "독앱");
+        eq(dockTest.dock.get(0), "", "docked app leaves dock when put in a folder");
+        check(dockTest.isInFolder("a"), "a now in folder");
+        check(dockTest.addToFolder(f2, "b"), "add b");
+        check(dockTest.setDockSlot(1, "b"), "dock b again");
+        check(!dockTest.isInFolder("b"), "b detaches from folder when docked");
+        check(dockTest.findFolder(f2) != null && dockTest.findFolder(f2).contains("a"), "folder keeps a");
+    }
+
+    static void testBadgeLogic() {
+        System.out.println("[BadgeLogic]");
+        eq(BadgeLogic.formatBadge(0), "", "0 -> empty");
+        eq(BadgeLogic.formatBadge(-3), "", "negative -> empty");
+        eq(BadgeLogic.formatBadge(1), "1", "1 -> 1");
+        eq(BadgeLogic.formatBadge(99), "99", "99 -> 99");
+        eq(BadgeLogic.formatBadge(100), "99+", "100 -> 99+");
+        eq(BadgeLogic.formatBadge(4200), "99+", "4200 -> 99+");
+
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        counts.put("com.kakao.talk", 3);
+        counts.put("com.instagram.android", 120);
+        counts.put("com.samsung.android.messaging", 4);
+        eq(BadgeLogic.sum(Arrays.asList("com.kakao.talk", "com.instagram.android", "missing"), counts), 123, "folder sum");
+        eq(BadgeLogic.folderBadge(Arrays.asList("com.kakao.talk", "com.samsung.android.messaging"), counts), "7", "folder badge formatted");
+        eq(BadgeLogic.folderBadge(Arrays.asList("com.instagram.android"), counts), "99+", "folder badge clamps to 99+");
+        eq(BadgeLogic.sum(null, counts), 0, "null packages safe");
+        eq(BadgeLogic.sum(Arrays.asList("x"), (Map<String, Integer>) null), 0, "null counts safe");
+        eq(BadgeLogic.sum(Arrays.asList("a", "b"), p -> 2), 4, "function sum");
+
+        List<String> names = Arrays.asList("com.kakao.talk", "com.kakao.talk", "com.instagram.android",
+                "com.instagram.android", "com.yejun.glasslauncher", null, "com.samsung.android.messaging");
+        List<Boolean> excluded = Arrays.asList(false, true, false, false, false, false, true);
+        Map<String, Integer> tally = BadgeLogic.tallyBadges(names, excluded, "com.yejun.glasslauncher");
+        eq(tally.get("com.kakao.talk"), 1, "group summary excluded");
+        eq(tally.get("com.instagram.android"), 2, "active notifications counted");
+        check(!tally.containsKey("com.yejun.glasslauncher"), "own package never badged");
+        check(!tally.containsKey("com.samsung.android.messaging"), "excluded ongoing skipped");
+        check(!tally.containsKey(null), "null package skipped");
+        check(BadgeLogic.tallyBadges(null, null, "x").isEmpty(), "null list safe");
+    }
+
+    static void testCalendarAndClock() {
+        System.out.println("[calendar / numeric clock]");
+        int[] jan2027 = LauncherLogic.calendarMonthCells(2027, 1);
+        eq(jan2027.length, 42, "6 weeks x 7 days");
+        eq(jan2027[0], 0, "Jan 2027 starts on Friday -> 5 leading blanks");
+        eq(jan2027[5], 1, "day 1 lands on Friday (index 5)");
+        eq(jan2027[6], 2, "day 2 lands on Saturday");
+        eq(jan2027[5 + 30], 31, "day 31 at index 35");
+        eq(jan2027[36], 0, "trailing cells empty");
+        int[] feb2028 = LauncherLogic.calendarMonthCells(2028, 2);
+        int count = 0;
+        for (int v : feb2028) if (v > 0) count++;
+        eq(count, 29, "leap February has 29 days");
+        eq(feb2028[2], 1, "2028-02-01 is Tuesday (index 2)");
+        int[] bad = LauncherLogic.calendarMonthCells(2027, 13);
+        boolean allZero = true;
+        for (int v : bad) if (v != 0) allZero = false;
+        check(allZero, "invalid month -> empty grid");
+        int[] dec2026 = LauncherLogic.calendarMonthCells(2026, 12);
+        eq(dec2026[0], 0, "2026-12-01 is Tuesday");
+        eq(dec2026[2], 1, "Dec 2026 day 1 on Tuesday");
+
+        eq(LauncherLogic.formatClockNumeric(15, 5, true), "15:05", "24h numeric");
+        eq(LauncherLogic.formatClockNumeric(15, 5, false), "3:05", "12h numeric without 오후");
+        eq(LauncherLogic.formatClockNumeric(0, 30, false), "12:30", "midnight 12h");
+        eq(LauncherLogic.formatClockNumeric(12, 0, false), "12:00", "noon 12h");
+        eq(LauncherLogic.formatClockNumeric(9, 7, true), "09:07", "24h padding");
+        eq(LauncherLogic.formatAmPm(0), "오전", "am");
+        eq(LauncherLogic.formatAmPm(11), "오전", "11am");
+        eq(LauncherLogic.formatAmPm(12), "오후", "noon pm");
+        eq(LauncherLogic.formatAmPm(23), "오후", "11pm");
+    }
+
+    static void testIconStyleAndNewConfig() {
+        System.out.println("[iconStyle / clear / config extras]");
+        eq(LauncherConfig.ICON_STYLE_COUNT, 4, "4 icon styles (default/dark/tinted/clear)");
+        eq(LauncherConfig.iconStyleId(0), "default", "id 0");
+        eq(LauncherConfig.iconStyleId(1), "dark", "id 1");
+        eq(LauncherConfig.iconStyleId(2), "tinted", "id 2");
+        eq(LauncherConfig.iconStyleId(3), "clear", "id 3");
+        eq(LauncherConfig.iconStyleId(99), "clear", "id clamps high");
+        eq(LauncherConfig.parseIconStyle("dark"), 1, "parse dark");
+        eq(LauncherConfig.parseIconStyle("TINTED"), 2, "parse case-insensitive");
+        eq(LauncherConfig.parseIconStyle("clear"), 3, "parse clear");
+        eq(LauncherConfig.parseIconStyle("unknown"), 0, "unknown -> default");
+        eq(LauncherConfig.parseIconStyle(2L), 2, "parse number");
+        eq(LauncherConfig.parseIconStyle(null), 0, "null -> default");
+        eq(LauncherConfig.parseIconStyle("9"), 3, "numeric string clamps");
+
+        LauncherConfig c = LauncherConfig.defaults();
+        c.iconStyle = 99;
+        c.homeClockWidget = 7;
+        c.sanitize();
+        eq(c.iconStyle, 3, "iconStyle clamped high");
+        eq(c.homeClockWidget, 0, "homeClockWidget invalid -> calendar");
+        c.iconStyle = -2;
+        c.sanitize();
+        eq(c.iconStyle, 0, "iconStyle clamped low");
+        LauncherConfig legacy = LauncherConfig.fromJson("{\"bgPreset\":1,\"columns\":4}");
+        eq(legacy.iconStyle, 0, "legacy config missing iconStyle -> default");
+        check(!legacy.assistiveTouch, "legacy config assistiveTouch -> false");
+        check(legacy.homeTopWidgets, "legacy config homeTopWidgets -> default true");
     }
 
     private static Set<String> notVisible(AppLayout l, List<String> installed) {
