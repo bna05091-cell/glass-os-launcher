@@ -45,6 +45,8 @@
 
     <!-- Gallery background photo -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- v1.1.5: Android 14+ "선택한 사진만 허용" (partial photo access) counts as allowed -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />

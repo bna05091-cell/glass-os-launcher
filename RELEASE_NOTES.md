@@ -1,55 +1,66 @@
-# GlassOS 런처 v1.1.4 — 블러 안 사라지는 버그 핫픽스 · 제어 센터 디테일 4종 · 밝기/볼륨 위아래 슬라이드 · 전수 버그 점검
+# GlassOS 런처 v1.1.5 — 🔒 필수 권한 시작 게이트 (권한 다 허용하기 전엔 시작 불가!)
 
-`com.yejun.glasslauncher` · `versionCode 6` · `versionName 1.1.4` · minSdk 24 / targetSdk 34
+`com.yejun.glasslauncher` · `versionCode 7` · `versionName 1.1.5` · minSdk 24 / targetSdk 34
 기존 debug 서명 키 그대로(`SHA-256 c4f880be5b660664a88118cf07ebcfe14e5c0ab27921579db140e0041aa2f543`) · v1 + v2 + v3 3중 서명 → 덮어쓰기 업데이트 가능. 앱 배치·폴더·설정 보존.
 
-## 🔴 1. 블러가 안 사라지던 버그 (`MainActivity.animateHomeBlur` / `clearHomeBlur`)
+예준님 요청: **"그리고 저 권한허용다 안하면 시작안되게 ㄱ"**
 
-예준님이 보내 주신 제어 센터 스크린샷에서 확인된 문제: 제어 센터/스포트라이트를 닫아도 홈 화면에 블러가 그대로 남아 있는 경우가 있었습니다.
+## 🔒 1. 필수 권한을 다 허용하기 전에는 홈 화면으로 못 들어감 (`PermissionSheet` 게이트 모드 + `MainActivity`)
 
-- **원인 1 — 뒤로가기로 닫으면 블러 해제 애니메이션 자체를 안 탐**: `MainActivity.onBackPressed()`가 `closeOverlay(top)`만 호출해 `ControlCenterOverlay.close()` / `SpotlightOverlay.close()`의 `animateHomeBlur(0f, 220)`이 실행되지 않았습니다. → 뒤로가기로 닫으면 블러(12~16dp)가 그대로 고정.
-- **원인 2 — 애니메이터 취소 시 0으로 안 내려감**: `ValueAnimator`가 중간에 `cancel()`되면(다른 오버레이 열기·종료 등) 마지막 `onAnimationUpdate` 값에서 멈춰 블러가 남았습니다.
-- **수정**:
-  - `animateHomeBlur(targetPx, duration)`에 **`AnimatorListenerAdapter` 추가** — `targetPx <= 0.1f`이면 **취소/종료 여부와 무관하게** `homeBlurCurrent = 0f; Ui.setBlur(homeContent, 0f);`(= `setRenderEffect(null)`).
-  - 새 `clearHomeBlur()` — 애니메이터 취소·상태 초기화·`Ui.setBlur(homeContent, 0f)`를 무조건 수행(멱등·예외 없음).
-  - `MainActivity.closeOverlay(v)`에서 **오버레이 스택이 비면 즉시 `clearHomeBlur()`** — X 버튼·바깥 탭·뒤로가기·액션 등 모든 닫기 경로가 이 함수 하나로 모이므로 어떤 경로로 닫아도 블러가 남지 않습니다.
-  - `MainActivity.onResume()`에서도 열린 오버레이가 없으면 `clearHomeBlur()`.
-  - `closePermissionSheet()` / 뒤로가기 처리 뒤에도 `clearHomeBlurIfNoOverlays()`.
-  - 모든 오버레이 닫기 경로에 명시 호출: `ControlCenterOverlay.close()`, `SpotlightOverlay.close()/closeThenLaunch()`, `FolderOverlay.close()/closeThenLaunch()`, `EditSheetView.apply()/cancel()/saveDraftAndClose()`, `MainActivity.closePermissionSheet()`, `QuickMenu` 닫기.
-  - 뒤로가기로 제어 센터/스포트라이트를 닫을 때도 각 오버레이의 `close()`(슬라이드 아웃 + 블러 페이드아웃)를 타도록 `onBackPressed()` 수정.
+- `PermissionSheet`를 **풀스크린 필수 권한 게이트 모드**(`new PermissionSheet(host, true)`)로 확장했습니다.
+- `MainActivity`의 **`onCreate` · `onResume` · `onWindowFocusChanged`마다** `enforcePermissionGate()`를 실행 — 현재 `PermissionSheet`에 있는 **13개 권한 중 하나라도 빠져 있으면**(또는 이 기기에 해당 하드웨어가 없으면 자동 통과) 홈 화면으로 들어가지 않고 풀스크린 게이트를 띄웁니다. 게이트가 떠 있는 동안 `homeContent`는 `INVISIBLE`로 숨겨지고, 게이트 뒤의 홈·오버레이는 아무것도 열려 있지 않습니다.
+- **뒤로가기로 절대 닫히지 않음**: `onBackPressed()` 맨 앞에서 게이트를 가로채 “모든 권한을 허용해야 시작할 수 있어요” 토스트 + 햅틱만 하고 리턴. 바깥 터치·딤 탭도 없음(게이트 전체가 화면을 덮음). `closePermissionSheet()`도 게이트 시트는 무시하고 `refresh()`만 합니다.
+- 게이트 중에는 AssistiveTouch 액션 인텐트(`handleActionIntent`)·제어 센터·스포트라이트·편집기·환영 창·권한 시트 중복 열기(`openPermissionSheet`)가 모두 막힙니다.
 
-## 🟠 2. 제어 센터 스크린샷에서 찾은 UI 디테일 4종 (`ControlCenterOverlay`)
+## 📊 2. 진행률 · 실시간 체크 표시
 
-1. **밝기(해)·볼륨(스피커) 캡슐 아이콘 가독성**: 흰색 채움 막대가 아이콘 위치까지 올라오면 흰 아이콘이 묻혀 거의 안 보이던 문제 → **채움 상단이 아이콘 위쪽 끝(14dp 여백 + 24dp 글리프)을 넘는 순간 아이콘 색을 `#1C1C1E`(다크 차콜)로 자동 반전**, 내려가면 `#FFFFFF`로 복귀. 밝기·볼륨 동일.
-2. **하단 4칸 타일(`화면 회전`/`방해금지`/`기본 홈 앱`/`설정`) 부제 정렬**: 부제가 왼쪽으로 쏠리고(폭 초과 시 왼쪽이 잘림) `열기`만 왼쪽에 붙어 있던 문제 → **제목·부제 모두 타일 전체 폭 + `Gravity.CENTER_HORIZONTAL`**, 제목은 1줄 말줄임, 부제는 **최대 2줄 중앙 정렬 + 말줄임**(`자동 회전` / `꺼짐` 처럼 자연스럽게 두 줄). 아이콘도 `CENTER_HORIZONTAL` 명시.
-3. **`시스템 제어` 안의 `알림` 아이콘 오표시**: 초승달(🌙)로 나오던 것을 **새 `GlyphView.BELL`(종) 글리프**로 교체(돔형 몸통 + 윗 고리 + 아래 흔들쇠). AssistiveTouch 메뉴의 `알림`도 같은 종 아이콘으로 통일.
-4. **맨 아래 `잠금화면 서비스 끄기` ↔ 삼성 3버튼 내비바 겹침**: 제어 센터 `ScrollView` 자체에 **내비게이션 바 인셋 + 28dp 하단 패딩**을 주고 `clipToPadding=false`(내용은 유리 뒤로 지나가되 끝까지 스크롤하면 내비바 위로 완전히 올라옴). 창 인셋이 아직 안 들어온 경우를 대비해 `navigation_bar_height` 리소스로 폴백(`Math.max(insetBottom, navBarHeight)`). 내부 컬럼 하단 패딩은 8dp로 정리.
+- 상단 진행 카드: **큰 `N / 13` 카운터 + `허용됨` 라벨 + `%` + 굵직한 진행률 바**(폭이 부드럽게 애니메이션) + `아직 N개 권한이 남아 있어요 · 카드의 [허용하러 가기]를 눌러 주세요` 안내.
+- **13개 항목 전부 표시**: 아직 필요한 권한은 큰 카드로 먼저(**기본 홈 앱 카드가 맨 위**), 허용 완료된 권한은 초록 체크 컴팩트 행으로 정리. 게이트에서는 미허용 항목의 배지가 모두 **`필수`**.
+- `onResume` / `onWindowFocusChanged`(설정에서 돌아올 때)뿐 아니라 `onRequestPermissionsResult` · `onActivityResult(REQ_HOME_ROLE)`마다 즉시 재검사. 상태가 바뀌면 목록을 다시 그리고 **새로 허용된 항목은 스프링 애니메이션**으로 체크 표시가 톡 나타납니다. 스크롤 위치는 유지.
+- 상태가 그대로면 목록을 다시 그리지 않아 깜빡임이 없습니다.
 
-## 🟠 3. 밝기·볼륨 — "눌러서 변경"이 아니라 **위아래로 슬라이드** (`CapsuleSliderView`)
+## 🟢 3. [GlassOS 시작하기] 버튼
 
-- 제어 센터 세로 `ScrollView`가 몇 px만 움직여도 터치를 가로채 슬라이더가 따라오지 못하던 문제를 수정.
-- **`ACTION_DOWN`·`ACTION_MOVE`에서 `getParent().requestDisallowInterceptTouchEvent(true)`** → 스크롤뷰가 터치를 뺏지 못합니다. `ACTION_UP`·`ACTION_CANCEL`에서 `false`로 해제.
-- `y` 위치 비율(아래 0% ~ 위 100%, 6dp 여유)로 **손가락을 따라 실시간 부드럽게** 조절, 10% 단위마다 가벼운 햅틱. 드래그 중 캡슐은 살짝 커지고 놓으면 스프링 복귀.
-- **캡슐을 톡 탭해도** 그 위치 값으로 변경 가능(주 조작은 위아래 슬라이드).
+- 하단 고정 버튼: 아직 남은 권한이 있으면 `GlassOS 시작하기 · N개 남음`(어두운 비활성 스타일), 누르면 남은 개수를 알려주고 맨 위로 스크롤 + 살짝 흔들림.
+- **모두 허용되면 초록색으로 활성화** + 살짝 햅틱 + 버튼 팝 애니메이션, 진행 바·카운터도 초록으로. 누르면 `MainActivity.onPermissionGatePassed()`가 **다시 한 번 권한 상태를 확인한 뒤** 게이트를 닫고 홈 화면을 보여주며 “모든 권한 허용 완료 · GlassOS를 시작합니다” 토스트. (환영 창·온보딩 플래그도 함께 완료 처리)
 
-## 🟢 4. v1.1.4 전수 버그 점검에서 함께 고친 것
+## 🧭 4. [허용하러 가기] · 런타임 권한 영구 거절 대응
 
-| 영역 | 내용 |
-|---|---|
-| 스포트라이트 뒤로가기 시 키보드 잔존 | `onBackPressed → closeOverlay`로 닫히면 IME가 안 내려가 홈 위에 키보드가 남던 문제 → `SpotlightOverlay.hideKeyboard()`를 `closeOverlay`에서도 호출 |
-| Dynamic Island 빠른 두 번 탭 | 확장 패널이 오버레이 스택에 2개 쌓이던 문제 → `expand()`에 `host.hasOverlay()` 가드 |
-| 권한 체크리스트 중복 | 제어 센터 위에서 두 번 탭하면 `PermissionSheet`가 2장 쌓이던 문제 → 이미 열려 있으면 새로 만들지 않고 `refresh()`만 |
-| 퀵 메뉴 위치 잡기 루프 | 메뉴가 측정되기 전에 닫히면 `place` Runnable이 16ms마다 영원히 재게시되던 루프 → 부모 이탈 시 중단 + 최대 40회 제한 |
-| AssistiveTouch `snapToEdge` 애니메이터 | 서비스 파괴 시 진행 중인 `ValueAnimator` 취소(서비스 참조 누수 방지) |
+- 각 권한 카드에 **정확한 삼성 설정 경로 + [허용하러 가기]** 버튼(+ 보조 [앱 정보 열기]).
+  - **기본 홈 앱** → `RoleManager.ROLE_HOME` 원터치 팝업(실패 시 홈 설정 폴백) + [기본 앱 설정 열기] 탈출구.
+  - **알림 · 사진 · 캘린더 · 카메라 · 블루투스(API 31+)** → 시스템 런타임 허용 창.
+  - **다른 앱 위에 표시 · 배터리 · 시스템 설정 변경 · 알림 접근 · 접근성 · 방해금지 · Wi-Fi** → 해당 설정 화면.
+- **영구 거절(“다시 묻지 않음”)** 대응: 요청한 적이 있고(`perm_asked_*` 저장) · 거절 상태 · `shouldShowRequestPermissionRationale`가 false면 시스템 창이 다시 뜨지 않으므로 **바로 앱 정보 → 권한 화면으로 이동**하고 “앱 정보 → 권한에서 'OO' 항목을 허용해 주세요”를 안내합니다.
+
+## 🧩 5. 기기 호환성 — 갇히지 않게
+
+- 카메라(`FEATURE_CAMERA_ANY`) · 블루투스(`FEATURE_BLUETOOTH`) · Wi-Fi(`FEATURE_WIFI`) 하드웨어가 없는 기기(일부 태블릿·에뮬레이터)는 그 권한을 **`해당 기기 없음 · 자동 통과`** 행으로 표시하고 통과로 카운트합니다.
+- **Android 14+ “선택한 사진만 허용”(부분 사진 접근)**도 허용으로 인정 — `READ_MEDIA_VISUAL_USER_SELECTED`를 매니페스트에 추가하고 API 34+에서는 `READ_MEDIA_IMAGES`와 함께 요청합니다.
+- Android 12 이하 블루투스는 일반 권한(`BLUETOOTH`), Android 12 이하는 알림 설정 화면으로 각각 분기.
+
+## 🆘 6. `제한된 설정 해제 안내`
+
+- 게이트 하단 **`권한이 안 켜지나요? 제한된 설정 해제 안내 ›`** 링크 → 다이얼로그로 단계별 안내:
+  1. 설정 → 애플리케이션 → GlassOS 런처 → 맨 아래 [제한된 설정] → [제한된 설정 허용] (또는 앱 정보 오른쪽 위 ⋮ → [제한된 설정 허용])
+  2. “이 앱은 제한된 설정을 사용할 수 없습니다” 창이 뜨면 → [설정으로 이동] → [제한된 설정 허용]
+  3. 그다음 접근성 / 알림 접근에서 GlassOS 런처를 켜기
+  4. 허용 창이 다시 안 뜨면 → 앱 정보 → 권한에서 직접 허용
+  5. 설정 화면이 안 열리면 카드의 [앱 정보 열기] 또는 삼성 설정에서 수동 경로
+- 다이얼로그에 **[앱 정보 열기]**(`ACTION_APPLICATION_DETAILS_SETTINGS`) 버튼 포함.
+
+## ☑️ 7. 기타
+
+- 일반(비게이트) 권한 시트는 제어 센터·편집기에서 그대로 사용 가능하며, 안내 문구를 v1.1.5 규칙에 맞게 수정. 게이트 중에는 게이트만 열립니다.
+- 게이트 배경은 홈과 같은 월페이퍼/사진 백드롭 + 어두운 스크림, 헤더에 자물쇠 글리프, 풀스크린 인셋(상태바·내비바·컷아웃) 대응(`OnApplyWindowInsetsListener`로 첫 인셋 도착 시 패딩 갱신).
+- `LauncherLogic`에 순수 Java 게이트 로직 추가: `gateSlotState` · `gateSlotPassed` · `gatePassedCount` · `gateRemainingCount` · `gateAllPassed` · `gatePercent` · `gateProgressShort` · `gateProgressLabel` · `gateHintText` · `isPermanentlyDenied`.
 
 ## ✅ 검증
-- JVM 로직 테스트: **477/477 통과** (`jvm-tests/run-tests.sh`).
-- APK: `aapt2 dump badging` → `versionCode 6`, `versionName 1.1.4`, `sdkVersion 24`, `targetSdkVersion 34`.
+- JVM 로직 테스트: **514/514 통과** (`jvm-tests/run-tests.sh`, 게이트 로직 테스트 37개 추가).
+- APK: `aapt2 dump badging` → `versionCode 7`, `versionName 1.1.5`, `sdkVersion 24`, `targetSdkVersion 34`.
 - `apksigner verify --min-sdk-version 23`: **v1=true, v2=true, v3=true**, 인증서 SHA-256 `c4f880be…f543` 동일, `zipalign -c 4` 정상, `META-INF/CERT.RSA·CERT.SF·MANIFEST.MF` 포함.
-- SHA-256(v1.1.4 APK): `95c729ae4e8e1b11f2b62c0d643665560f0029e4ed7a7e315e0c5355c537a1f5`
 
 ## ⚠️ 실기기 확인이 필요한 부분 (빌드 환경에 실기기 없음)
-- 제어 센터를 X·바깥 탭·**뒤로가기** 어느 쪽으로 닫아도 홈 블러가 즉시 사라지는지.
-- 밝기·볼륨 캡슐을 **위/아래로 드래그**했을 때 스크롤뷰에 뺏기지 않고 값이 따라 움직이는지, 탭도 되는지, 채움이 아이콘을 덮을 때 아이콘이 다크 차콜로 보이는지.
-- 하단 4칸 타일 제목·부제가 정중앙에 예쁘게(2줄 포함) 보이는지, `시스템 제어`의 `알림`이 종 모양인지.
-- 제어 센터를 맨 아래까지 스크롤했을 때 `잠금화면 서비스 끄기`가 삼성 3버튼 내비바 위로 완전히 올라오는지.
+- 첫 실행 · 업데이트 후 필요한 권한이 남아 있으면 풀스크린 게이트가 뜨고, 뒤로가기로 닫히지 않는지.
+- 카드의 [허용하러 가기] → 설정에서 허용 → 돌아오면 진행률(bar · N/13)과 체크가 즉시 갱신되고, 13/13이 되면 [GlassOS 시작하기]가 초록색으로 활성화되는지.
+- 삼성 One UI 6/7(Android 14/15)에서 접근성 · 알림 접근이 `제한된 설정`으로 막혀 있을 때 안내 링크의 순서대로 풀리는지.
+- 카메라/블루투스가 없는 기기에서 `해당 기기 없음 · 자동 통과`로 처리되는지.

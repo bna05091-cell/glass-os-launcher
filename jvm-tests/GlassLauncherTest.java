@@ -58,6 +58,7 @@ public final class GlassLauncherTest {
         testCalendarAndClock();
         testIconStyleAndNewConfig();
         testDotsAndPermissionHelpers();
+        testPermissionGateLogic();
         testUniquePageList();
 
         System.out.println();
@@ -913,6 +914,63 @@ public final class GlassLauncherTest {
         check(LauncherLogic.dotEdgeScale(13, 3, 7, 6) < 1f, "right edge shrinks when pages hidden right");
         check(LauncherLogic.dotEdgeScale(13, 3, 7, 3) == 1f, "centre dot full size");
         check(LauncherLogic.dotEdgeScale(5, 0, 5, 0) == 1f, "all visible → no shrink");
+    }
+
+    static void testPermissionGateLogic() {
+        System.out.println("[permission start gate]");
+        // slot state: granted wins; absent hardware → not applicable (auto-pass)
+        eq(LauncherLogic.gateSlotState(true, true), LauncherLogic.GATE_GRANTED, "granted & applicable → GRANTED");
+        eq(LauncherLogic.gateSlotState(true, false), LauncherLogic.GATE_GRANTED, "granted & no hardware → GRANTED");
+        eq(LauncherLogic.gateSlotState(false, true), LauncherLogic.GATE_MISSING, "denied & applicable → MISSING");
+        eq(LauncherLogic.gateSlotState(false, false), LauncherLogic.GATE_NOT_APPLICABLE, "denied & no hardware → N/A");
+        check(LauncherLogic.gateSlotPassed(LauncherLogic.GATE_GRANTED), "GRANTED passes");
+        check(LauncherLogic.gateSlotPassed(LauncherLogic.GATE_NOT_APPLICABLE), "N/A passes");
+        check(!LauncherLogic.gateSlotPassed(LauncherLogic.GATE_MISSING), "MISSING does not pass");
+
+        // A 13-slot device: 10 granted, 1 N/A (no camera), 2 missing
+        int[] partial = new int[13];
+        for (int i = 0; i < 10; i++) partial[i] = LauncherLogic.GATE_GRANTED;
+        partial[10] = LauncherLogic.GATE_NOT_APPLICABLE;
+        partial[11] = LauncherLogic.GATE_MISSING;
+        partial[12] = LauncherLogic.GATE_MISSING;
+        eq(LauncherLogic.gatePassedCount(partial), 11, "granted + N/A counted as passed");
+        eq(LauncherLogic.gateRemainingCount(partial), 2, "two slots remaining");
+        check(!LauncherLogic.gateAllPassed(partial), "gate stays closed while 2 are missing");
+        eq(LauncherLogic.gatePercent(11, 13), 85, "11/13 → 85%");
+        eq(LauncherLogic.gateProgressShort(11, 13), "11 / 13", "counter text");
+        eq(LauncherLogic.gateProgressLabel(11, 13), "허용됨", "label while incomplete");
+        eq(LauncherLogic.gateHintText(11, 13), "아직 2개 권한이 남아 있어요 · 카드의 [허용하러 가기]를 눌러 주세요", "hint while incomplete");
+
+        // Completing the last two (one granted, one N/A) opens the gate
+        partial[11] = LauncherLogic.GATE_GRANTED;
+        partial[12] = LauncherLogic.GATE_NOT_APPLICABLE;
+        check(LauncherLogic.gateAllPassed(partial), "all passed → gate opens");
+        eq(LauncherLogic.gatePassedCount(partial), 13, "13/13 passed");
+        eq(LauncherLogic.gateRemainingCount(partial), 0, "nothing remaining");
+        eq(LauncherLogic.gatePercent(13, 13), 100, "100%");
+        eq(LauncherLogic.gateProgressShort(13, 13), "13 / 13", "counter full");
+        eq(LauncherLogic.gateProgressLabel(13, 13), "모든 권한 허용됨", "label when complete");
+        eq(LauncherLogic.gateHintText(13, 13), "모든 권한이 허용됐어요! 아래 [GlassOS 시작하기]를 눌러 주세요", "hint when complete");
+
+        // Edge cases
+        check(!LauncherLogic.gateAllPassed(new int[0]), "empty slot list never opens the gate");
+        check(!LauncherLogic.gateAllPassed(null), "null slot list never opens the gate");
+        eq(LauncherLogic.gatePassedCount(null), 0, "null states → 0 passed");
+        eq(LauncherLogic.gateRemainingCount(null), 0, "null states → 0 remaining");
+        eq(LauncherLogic.gatePercent(0, 13), 0, "0/13 → 0%");
+        eq(LauncherLogic.gatePercent(1, 13), 8, "1/13 rounds to 8%");
+        eq(LauncherLogic.gatePercent(0, 0), 0, "no slots → 0%");
+        eq(LauncherLogic.gatePercent(20, 13), 100, "percent clamps high");
+        eq(LauncherLogic.gatePercent(-3, 13), 0, "percent clamps low");
+        eq(LauncherLogic.gateProgressShort(20, 13), "13 / 13", "short counter clamps passed");
+        eq(LauncherLogic.gateProgressShort(0, 0), "0 / 0", "short counter with no slots");
+        eq(LauncherLogic.gateHintText(13, 13), LauncherLogic.gateHintText(20, 13), "hint clamps passed");
+
+        // permanently denied runtime permission helper
+        check(LauncherLogic.isPermanentlyDenied(false, true, false), "asked + no rationale + denied → permanent");
+        check(!LauncherLogic.isPermanentlyDenied(false, true, true), "rationale still shows → ask again");
+        check(!LauncherLogic.isPermanentlyDenied(false, false, false), "first ask → show dialog");
+        check(!LauncherLogic.isPermanentlyDenied(true, true, false), "already granted → not permanent");
     }
 
     static void testUniquePageList() {

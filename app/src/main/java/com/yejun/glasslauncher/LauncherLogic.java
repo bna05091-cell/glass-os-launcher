@@ -523,6 +523,84 @@ public final class LauncherLogic {
         return out;
     }
 
+    // ---------------- v1.1.5 permission start gate ----------------
+
+    /** Permission gate slot: still missing. */
+    public static final int GATE_MISSING = 0;
+    /** Permission gate slot: granted by the user / system. */
+    public static final int GATE_GRANTED = 1;
+    /** Permission gate slot: this device has no such capability (camera-less tablet, no Bluetooth…) → auto-passed. */
+    public static final int GATE_NOT_APPLICABLE = 2;
+
+    /** State of one gate slot from its raw checks. Granted always wins; otherwise N/A when the capability is absent. */
+    public static int gateSlotState(boolean granted, boolean applicable) {
+        if (granted) return GATE_GRANTED;
+        return applicable ? GATE_MISSING : GATE_NOT_APPLICABLE;
+    }
+
+    /** A slot counts as passed when it is granted, or when the device simply does not have that capability. */
+    public static boolean gateSlotPassed(int state) {
+        return state == GATE_GRANTED || state == GATE_NOT_APPLICABLE;
+    }
+
+    /** Number of slots that count as passed (granted + not applicable). */
+    public static int gatePassedCount(int[] states) {
+        if (states == null) return 0;
+        int n = 0;
+        for (int s : states) if (gateSlotPassed(s)) n++;
+        return n;
+    }
+
+    /** Number of slots still missing (how many permissions the user still has to allow). */
+    public static int gateRemainingCount(int[] states) {
+        if (states == null) return 0;
+        int n = 0;
+        for (int s : states) if (!gateSlotPassed(s)) n++;
+        return n;
+    }
+
+    /** The start gate opens only when every slot is passed — and only when there is at least one slot. */
+    public static boolean gateAllPassed(int[] states) {
+        if (states == null || states.length == 0) return false;
+        for (int s : states) if (!gateSlotPassed(s)) return false;
+        return true;
+    }
+
+    /** 0..100 progress for the gate bar (rounded, clamped). */
+    public static int gatePercent(int passed, int total) {
+        if (total <= 0) return 0;
+        return clamp((int) Math.round(passed * 100.0 / total), 0, 100);
+    }
+
+    /** Big counter on the gate card: "N / 13". */
+    public static String gateProgressShort(int passed, int total) {
+        if (total <= 0) return "0 / 0";
+        int p = clamp(passed, 0, total);
+        return p + " / " + total;
+    }
+
+    /** Small label next to the counter. */
+    public static String gateProgressLabel(int passed, int total) {
+        if (total > 0 && passed >= total) return "모든 권한 허용됨";
+        return "허용됨";
+    }
+
+    /** Hint line under the bar. */
+    public static String gateHintText(int passed, int total) {
+        if (total > 0 && passed >= total) return "모든 권한이 허용됐어요! 아래 [GlassOS 시작하기]를 눌러 주세요";
+        int remaining = Math.max(0, total - clamp(passed, 0, Math.max(0, total)));
+        return "아직 " + remaining + "개 권한이 남아 있어요 · 카드의 [허용하러 가기]를 눌러 주세요";
+    }
+
+    /**
+     * True when the OS will no longer show a runtime permission dialog for this app:
+     * we asked before, it is still denied, and the system says no rationale may be shown
+     * ("don't ask again" / two denials on Android 11+). The card then goes straight to App info.
+     */
+    public static boolean isPermanentlyDenied(boolean granted, boolean askedBefore, boolean shouldShowRationale) {
+        return !granted && askedBefore && !shouldShowRationale;
+    }
+
     // ---------------- edit undo stack ----------------
 
     /** Bounded LIFO undo history used by the custom UI editor. */

@@ -1,16 +1,29 @@
-# GlassOS 런처 (GlassOS Launcher) v1.1.4
+# GlassOS 런처 (GlassOS Launcher) v1.1.5
 
 아이폰(iOS 18 / iOS 26 **리퀴드 글래스**) 스타일의 안드로이드 커스텀 홈 런처.
 Today View · 홈(유리 폴더) · 앱 보관함 3단 구조, 실제 알림 배지, AssistiveTouch, 업그레이드된 제어 센터,
 전원 버튼 잠금화면, 커스텀 UI 편집기까지 들어간 100% 오프라인 런처입니다.
 
 ## ⬇️ 다운로드
-- **APK (v1.1.4)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.4/GlassOS-Launcher-v1.1.4.apk
-- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.4
+- **APK (v1.1.5)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.5/GlassOS-Launcher-v1.1.5.apk
+- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.5
 - **패키지명**: `com.yejun.glasslauncher`
-- **버전**: `versionCode 6` / `versionName 1.1.4`
+- **버전**: `versionCode 7` / `versionName 1.1.5`
 - **최소 사양**: Android 7.0 (API 24) 이상 · `compileSdk / targetSdk 34`
 - **서명**: 기존과 동일한 debug 키(`SHA-256 c4f880be…f543`) · **v1(JAR) + v2 + v3 서명 모두 포함** → 덮어쓰기 업데이트 가능
+
+## 🔒 v1.1.5 변경 — 필수 권한 시작 게이트 (권한 다 허용하기 전엔 시작 불가!)
+
+| 영역 | 내용 |
+|---|---|
+| 🔒 시작 게이트 | `MainActivity` 실행 시(`onCreate` · `onResume` · `onWindowFocusChanged`) 13개 권한이 하나라도 빠져 있으면 **홈 화면으로 들어가지 않고 풀스크린 권한 게이트**를 띄워요. `homeContent`는 게이트 뒤에서 숨겨지고, **뒤로가기·바깥 터치·딤 탭으로 절대 닫히지 않아요**(`onBackPressed` → "모든 권한을 허용해야 시작할 수 있어요" 토스트 + 햅틱). |
+| 📊 진행률 | 게이트 상단 카드에 **`N / 13 허용됨`** 큰 카운터 · `%` · 굵직한 진행률 바(애니메이션) · 남은 개수 안내. 권한을 허용하고 돌아오면 **`onResume`/`onWindowFocusChanged`마다 즉시 재검사**해서 파랑/초록으로 실시간 반영. |
+| ✅ 13개 전부 표시 | 아직 필요한 권한을 큰 카드로 먼저(기본 홈 앱 카드가 맨 위), 허용된 권한은 초록 체크 컴팩트 행으로. **새로 허용된 항목은 스프링 애니메이션**으로 체크 표시. |
+| 🟢 [GlassOS 시작하기] | 모든 권한이 허용되면 하단 버튼이 **초록색으로 활성화 + 살짝 햅틱 + 팝 애니메이션**. 그 전엔 `N개 남음` 비활성 스타일로 보이고, 누르면 남은 개수를 알려줘요. 게이트를 통과하면 홈 화면이 나타나고 "모든 권한 허용 완료 · GlassOS를 시작합니다" 토스트. |
+| 🧭 [허용하러 가기] | 각 카드에 **정확한 삼성 설정 경로 + [허용하러 가기] 버튼**(기본 홈 앱은 `RoleManager.ROLE_HOME` 원터치 팝업, 런타임 권한은 시스템 허용 창, 그 외는 해당 설정 화면) + [앱 정보 열기] 탈출구. **영구 거절("다시 묻지 않음")**된 런타임 권한은 시스템 창이 안 뜨므로 **바로 앱 정보 → 권한으로 이동**해요. |
+| 🧩 기기 호환성 | 카메라·블루투스·Wi-Fi 하드웨어가 없는 기기는 해당 권한을 **`해당 기기 없음 · 자동 통과`**로 처리해 영원히 갈히지 않아요. Android 14+ **`선택한 사진만 허용`(부분 사진 접근)도 허용으로 인정**, API<33 알림은 앱 알림 설정으로, API≥31 블루투스는 `BLUETOOTH_CONNECT`로 처리. |
+| 🆘 제한된 설정 안내 | 하단 **`권한이 안 켜지나요? 제한된 설정 해제 안내 ›`** 링크 → Android 13+ 사이드로딩 APK의 삼성 `제한된 설정`(앱 정보 → ⋮ → 제한된 설정 허용) · `제한된 설정으로 인해…` 창 → 설정으로 이동 · 영구 거절 → 앱 정보 → 권한 · 설정 화면이 안 열림 → 수동 경로까지 단계별로 안내(다이얼로그에 [앱 정보 열기] 버튼 포함). |
+| ☑️ 일반 권한 시트 | 제어 센터·편집기에서 여는 기존 [완료] 시트는 그대로 유지(게이트 중에는 게이트만 열림). 사진 권한에 `READ_MEDIA_VISUAL_USER_SELECTED` 선언 추가. |
 
 ## 🆕 v1.1.4 변경 (핫픽스)
 
@@ -82,7 +95,7 @@ Today View · 홈(유리 폴더) · 앱 보관함 3단 구조, 실제 알림 배
 
 ## 🧪 테스트 & 빌드
 ```bash
-./jvm-tests/run-tests.sh          # 순수 Java 로직 JVM 테스트 472/472
+./jvm-tests/run-tests.sh          # 순수 Java 로직 JVM 테스트 514/514
 cd glass-os-launcher
 JAVA_HOME=/workspace/.tmp/toolchain/jdk-17.0.21.1+2 \
 ANDROID_HOME=/workspace/.tmp/toolchain/android-sdk \

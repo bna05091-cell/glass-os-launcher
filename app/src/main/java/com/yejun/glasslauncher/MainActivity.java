@@ -124,6 +124,7 @@ public class MainActivity extends Activity {
     private BroadcastReceiver packageReceiver;
     private boolean rebuilding = false;
     private boolean lastOverlayGranted = true;
+    private PermissionSheet gateSheet; // v1.1.5: mandatory permission start gate
 
     // ---- photo & wallpaper ----
     private Bitmap currentPhoto;
@@ -231,17 +232,22 @@ public class MainActivity extends Activity {
             ensureLockService();
             applyAssistiveTouchSetting();
 
+            // v1.1.5: mandatory start gate — the home screen is never entered until every
+            // permission is granted (or does not apply on this device).
+            enforcePermissionGate();
+
             if (CrashReporter.hasReport(this)) {
                 handler.postDelayed(new Runnable() {
                     @Override public void run() {
                         if (destroyed) return;
+                        if (gateSheet != null) return; // the permission gate always comes first
                         try { CrashReporter.showDialogIfAny(MainActivity.this); } catch (Throwable ignored) { }
                     }
                 }, 450);
             } else if (!store.isWelcomeDone() && !store.isOnboardingDone()) {
                 handler.postDelayed(new Runnable() {
                     @Override public void run() {
-                        if (!destroyed && overlayStack.isEmpty()) showWelcome();
+                        if (!destroyed && overlayStack.isEmpty() && gateSheet == null) showWelcome();
                     }
                 }, 650);
             }
@@ -268,6 +274,7 @@ public class MainActivity extends Activity {
     }
 
     private void handleActionIntent(Intent intent) {
+        if (gateSheet != null) return; // v1.1.5: while the start gate is up no launcher shortcut can act
         if (intent == null || intent.getAction() == null) return;
         String a = intent.getAction();
         if (AssistiveTouchService.ACTION_HOME.equals(a)) goToHome();
@@ -380,6 +387,9 @@ public class MainActivity extends Activity {
             }
             // badge listener state may have changed while the user was in Settings
             runBadgeRefreshers();
+            // v1.1.5: re-check on every resume — if a permission is still missing or was revoked,
+            // the fullscreen start gate holds the home screen back.
+            enforcePermissionGate();
         } catch (Throwable ignored) { }
     }
 
@@ -392,6 +402,7 @@ public class MainActivity extends Activity {
                 View top = overlayStack.get(overlayStack.size() - 1);
                 if (top instanceof PermissionSheet) ((PermissionSheet) top).refresh();
             }
+            enforcePermissionGate();
         } catch (Throwable ignored) { }
     }
 
@@ -1733,6 +1744,8 @@ public class MainActivity extends Activity {
 
     public LauncherConfig committedConfig() { return cfg; }
 
+    public BackdropView homeBackdrop() { return backdrop; }
+
     public LauncherStore store() { return store; }
 
     public int insetTop() { return insetTop; }
@@ -1900,8 +1913,13 @@ public class MainActivity extends Activity {
     }
 
     public void requestRuntimePermission(String permission) {
+        requestRuntimePermissions(new String[]{permission});
+    }
+
+    /** v1.1.5: runtime permission groups (e.g. READ_MEDIA_IMAGES + READ_MEDIA_VISUAL_USER_SELECTED). */
+    public void requestRuntimePermissions(String[] permissions) {
         try {
-            requestPermissions(new String[]{permission}, REQ_PERM);
+            if (permissions != null && permissions.length > 0) requestPermissions(permissions, REQ_PERM);
         } catch (Throwable ignored) { }
     }
 
@@ -1952,6 +1970,11 @@ public class MainActivity extends Activity {
     }
 
     public void openPermissionSheet() {
+        // v1.1.5: while the start gate is up it is the only permission screen.
+        if (gateSheet != null) {
+            try { gateSheet.refresh(); } catch (Throwable ignored) { }
+            return;
+        }
         // v1.1.4: never stack a second permission sheet on a double-tap (one may already sit above
         // the Control Center, which is why we check for an existing sheet instead of an empty stack).
         try {
@@ -2736,6 +2759,11 @@ public class MainActivity extends Activity {
 
     /** Closes the permission sheet, remembers onboarding is finished and stops the banner nagging. */
     public void closePermissionSheet(View sheet) {
+        if (sheet instanceof PermissionSheet && ((PermissionSheet) sheet).isGate()) {
+            // v1.1.5: the mandatory start gate can never be dismissed — only [GlassOS 시작하기] passes it.
+            try { ((PermissionSheet) sheet).refresh(); } catch (Throwable ignored) { }
+            return;
+        }
         try {
             store.setWelcomeDone(true);
             store.setOnboardingDone(true);
@@ -2744,6 +2772,67 @@ public class MainActivity extends Activity {
         closeOverlay(sheet);
         clearHomeBlurIfNoOverlays();
         try { rebuildHome(); } catch (Throwable ignored) { }
+    }
+
+    // =================================================================== permission start gate (v1.1.5)
+
+    /** True while the fullscreen mandatory-permission gate is on screen. */
+    public boolean isPermissionGateActive() { return gateSheet != null; }
+
+    /**
+     * v1.1.5: GlassOS refuses to enter the home screen until all 13 permissions are granted
+     * (or do not apply on this device). Safe to call often — onCreate, onResume, onWindowFocusChanged.
+     */
+    public void enforcePermissionGate() {
+        try {
+            if (gateSheet != null) return;
+            if (PermissionSheet.gateSatisfied(this)) return;
+            showPermissionGate();
+        } catch (Throwable t) {
+            CrashReporter.record(this, "enforcePermissionGate", t);
+        }
+    }
+
+    private void showPermissionGate() {
+        if (gateSheet != null) {
+            try { gateSheet.refresh(); } catch (Throwable ignored) { }
+            return;
+        }
+        try {
+            // Nothing from the home screen may stay open underneath the gate.
+            while (!overlayStack.isEmpty()) {
+                closeOverlay(overlayStack.get(overlayStack.size() - 1));
+            }
+            PermissionSheet g = new PermissionSheet(this, true);
+            gateSheet = g;
+            pushOverlay(g);
+            if (homeContent != null) homeContent.setVisibility(View.INVISIBLE);
+            clearHomeBlur();
+        } catch (Throwable t) {
+            gateSheet = null;
+            CrashReporter.record(this, "showPermissionGate", t);
+        }
+    }
+
+    /** Called by the gate's [GlassOS 시작하기] button — only honoured once every permission is granted. */
+    public void onPermissionGatePassed(PermissionSheet sheet) {
+        if (sheet == null || !sheet.isGate()) return;
+        if (!PermissionSheet.gateSatisfied(this)) {
+            try { sheet.refresh(); } catch (Throwable ignored) { }
+            showToast("모든 권한을 허용해야 시작할 수 있어요");
+            return;
+        }
+        try {
+            store.setWelcomeDone(true);
+            store.setOnboardingDone(true);
+            store.setPermBannerDismissed(true);
+        } catch (Throwable ignored) { }
+        gateSheet = null;
+        closeOverlay(sheet);
+        if (homeContent != null) homeContent.setVisibility(View.VISIBLE);
+        clearHomeBlurIfNoOverlays();
+        try { rebuildHome(); } catch (Throwable ignored) { }
+        showToast("모든 권한 허용 완료 · GlassOS를 시작합니다");
     }
 
     public void openIntentChain(Intent... intents) {
@@ -2975,6 +3064,12 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        // v1.1.5: BACK must never dismiss the mandatory permission start gate.
+        if (gateSheet != null) {
+            try { Ui.haptic(root, HapticFeedbackConstants.VIRTUAL_KEY); } catch (Throwable ignored) { }
+            showToast("모든 권한을 허용해야 시작할 수 있어요");
+            return;
+        }
         if (editMode && editSheet == null && overlayStack.isEmpty()) {
             endEditMode();
             return;
