@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GlassOS 런처</string>
+    <string name="lock_notif_channel">잠금화면 서비스</string>
+    <string name="lock_notif_title">GlassOS 잠금화면 켜짐</string>
+    <string name="lock_notif_text">화면을 켜면 아이폰 스타일 잠금화면이 나타납니다 · 100% 오프라인</string>
+    <string name="lock_notif_stop">잠금화면 끄기</string>
+</resources>
