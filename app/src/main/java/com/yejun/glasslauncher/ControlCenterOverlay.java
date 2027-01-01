@@ -369,6 +369,21 @@ public final class ControlCenterOverlay extends FrameLayout {
         // ---- permissions card ----
         col.addView(buildPermissionCard(), topLp(dp(12)));
 
+        // ---- v1.1.6: quiet red self-uninstall link at the very bottom ----
+        // (The ScrollView already carries the navigation-bar inset + 28dp as bottom padding with
+        // clipToPadding=false, so this link scrolls clear of Samsung's 3-button nav bar.)
+        TextView uninstallLink = Ui.text(host, "GlassOS 런처 삭제", 12f, Ui.SYSTEM_RED, Ui.TF_MED);
+        uninstallLink.setGravity(Gravity.CENTER);
+        uninstallLink.setPadding(dp(12), dp(12), dp(12), dp(12));
+        uninstallLink.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Ui.haptic(v, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                host.confirmUninstallSelf();
+            }
+        });
+        Ui.pressable(uninstallLink, 0.96f);
+        col.addView(uninstallLink, topLp(dp(6)));
+
         sv.addView(col, new ScrollView.LayoutParams(-1, -2));
         addView(sv, new LayoutParams(-1, -1));
         refreshStates();

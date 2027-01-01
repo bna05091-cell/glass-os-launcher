@@ -59,6 +59,7 @@ public final class GlassLauncherTest {
         testIconStyleAndNewConfig();
         testDotsAndPermissionHelpers();
         testPermissionGateLogic();
+        testSelfUninstallLogic();
         testUniquePageList();
 
         System.out.println();
@@ -971,6 +972,38 @@ public final class GlassLauncherTest {
         check(!LauncherLogic.isPermanentlyDenied(false, true, true), "rationale still shows → ask again");
         check(!LauncherLogic.isPermanentlyDenied(false, false, false), "first ask → show dialog");
         check(!LauncherLogic.isPermanentlyDenied(true, true, false), "already granted → not permanent");
+    }
+
+    static void testSelfUninstallLogic() {
+        System.out.println("[v1.1.6 self uninstall / offline guarantee]");
+        // package uri for ACTION_DELETE
+        eq(LauncherLogic.uninstallPackageUri("com.yejun.glasslauncher"), "package:com.yejun.glasslauncher", "self package uri");
+        eq(LauncherLogic.uninstallPackageUri("  com.yejun.glasslauncher  "), "package:com.yejun.glasslauncher", "package uri trims");
+        eq(LauncherLogic.uninstallPackageUri(null), "", "null package -> empty uri");
+        eq(LauncherLogic.uninstallPackageUri(""), "", "blank package -> empty uri");
+        eq(LauncherLogic.uninstallPackageUri("   "), "", "whitespace package -> empty uri");
+
+        // deferred delete after [기본 홈 바꾸기] continues only when the default home really changed
+        check(LauncherLogic.uninstallResumeAfterHomeChange(true, false), "pending + home changed -> continue delete");
+        check(!LauncherLogic.uninstallResumeAfterHomeChange(true, true), "pending + still default home -> wait");
+        check(!LauncherLogic.uninstallResumeAfterHomeChange(false, false), "not pending -> nothing");
+        check(!LauncherLogic.uninstallResumeAfterHomeChange(false, true), "not pending, default home -> nothing");
+
+        // dialog message: default-home warning vs plain confirmation
+        String warn = LauncherLogic.uninstallDialogMessage(true);
+        check(warn != null && warn.contains("기본 홈 앱"), "default-home dialog mentions the default home app");
+        check(warn.contains("다른 런처"), "default-home dialog suggests another launcher");
+        check(warn.contains("기본 홈 바꾸기") && warn.contains("바로 삭제"), "default-home dialog names both choices");
+        check(warn.contains("안전"), "default-home dialog explains it is safer");
+        String plain = LauncherLogic.uninstallDialogMessage(false);
+        check(plain != null && plain.contains("삭제"), "plain dialog asks to delete");
+        check(!plain.contains("기본 홈 바꾸기"), "plain dialog has no home-change choice");
+        check(!warn.equals(plain), "two different dialog messages");
+
+        // one-line offline guarantee shown in gate / editor / README
+        eq(LauncherLogic.OFFLINE_GUARANTEE, "100% 오프라인 작동 (데이터/와이파이 없이 실행)", "offline guarantee line");
+        check(LauncherLogic.OFFLINE_GUARANTEE.contains("100% 오프라인"), "offline line says 100% offline");
+        check(LauncherLogic.OFFLINE_GUARANTEE.contains("와이파이"), "offline line mentions Wi-Fi");
     }
 
     static void testUniquePageList() {

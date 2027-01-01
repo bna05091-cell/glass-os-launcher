@@ -390,6 +390,21 @@ public class MainActivity extends Activity {
             // v1.1.5: re-check on every resume — if a permission is still missing or was revoked,
             // the fullscreen start gate holds the home screen back.
             enforcePermissionGate();
+            // v1.1.6: the user picked [기본 홈 바꾸기] in the self-uninstall flow and came back
+            // after actually switching the default home app — continue to the delete confirmation.
+            // If they came back with GlassOS still the default home they backed out: drop the flag.
+            if (store != null && store.isUninstallPendingHomeChange()) {
+                if (LauncherLogic.uninstallResumeAfterHomeChange(true, isDefaultHomeHeld())) {
+                    store.setUninstallPendingHomeChange(false);
+                    handler.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            if (!destroyed) confirmUninstallSelf();
+                        }
+                    }, 320);
+                } else if (isDefaultHomeHeld()) {
+                    store.setUninstallPendingHomeChange(false);
+                }
+            }
         } catch (Throwable ignored) { }
     }
 
@@ -2857,6 +2872,70 @@ public class MainActivity extends Activity {
         try {
             if (store.isLockServiceEnabled()) LockScreenService.start(this);
         } catch (Throwable ignored) { }
+    }
+
+    // =================================================================== self uninstall (v1.1.6)
+
+    /**
+     * "GlassOS 런처 삭제" flow shared by the permission gate, the editor and the Control Center.
+     *
+     * 1) Shows a confirmation dialog. When GlassOS is the current default HOME app the dialog
+     *    instead warns that switching to another launcher (One UI 홈 등) first is safer, and
+     *    offers [기본 홈 바꾸기] (opens the system Home-app picker, then continues on return)
+     *    and [바로 삭제].
+     * 2) Deletion hands over to Android's own uninstall window via ACTION_DELETE for our own
+     *    package ("package:com.yejun.glasslauncher"); when that intent cannot be opened it falls
+     *    back to the App info screen where [삭제] is available.
+     */
+    public void confirmUninstallSelf() {
+        try {
+            final boolean defaultHome = isDefaultHomeHeld();
+            AlertDialog.Builder b = new AlertDialog.Builder(this, R.style.GlassAlert)
+                    .setTitle("GlassOS 런처 삭제")
+                    .setMessage(LauncherLogic.uninstallDialogMessage(defaultHome))
+                    .setNegativeButton("취소", null);
+            if (defaultHome) {
+                b.setPositiveButton("기본 홈 바꾸기", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        try { store.setUninstallPendingHomeChange(true); } catch (Throwable ignored) { }
+                        showToast("다른 런처를 고른 뒤 GlassOS를 다시 열면 삭제를 이어서 할 수 있어요");
+                        openIntentChain(new Intent[]{new Intent(Settings.ACTION_HOME_SETTINGS),
+                                new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)});
+                    }
+                });
+                b.setNeutralButton("바로 삭제", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        requestSelfUninstall();
+                    }
+                });
+            } else {
+                b.setPositiveButton("삭제", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        requestSelfUninstall();
+                    }
+                });
+            }
+            b.show();
+        } catch (Throwable t) {
+            CrashReporter.record(this, "confirmUninstallSelf", t);
+            requestSelfUninstall();
+        }
+    }
+
+    /** Opens Android's uninstall confirmation window for our own package (App info fallback). */
+    public void requestSelfUninstall() {
+        Uri uri = Uri.parse(LauncherLogic.uninstallPackageUri(getPackageName()));
+        try {
+            startActivity(new Intent(Intent.ACTION_DELETE, uri));
+        } catch (Throwable t) {
+            CrashReporter.record(this, "requestSelfUninstall", t);
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri));
+                showToast("앱 정보 화면에서 [삭제]를 눌러 주세요");
+            } catch (Throwable t2) {
+                showToast("설정 → 애플리케이션 → GlassOS 런처 → [삭제]를 눌러 주세요");
+            }
+        }
     }
 
     public void setLockServiceEnabled(boolean enabled) {

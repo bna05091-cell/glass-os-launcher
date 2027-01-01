@@ -44,6 +44,10 @@ import java.util.Set;
  * marks that animate in as each one is allowed, a green [GlassOS 시작하기] button that unlocks
  * once everything is granted, and a "제한된 설정 해제 안내" link for Android 13+ sideloaded-APK
  * restricted-settings traps.
+ *
+ * v1.1.6: the gate footer also shows the one-line offline guarantee ("100% 오프라인 작동
+ * (데이터/와이파이 없이 실행)") and a quiet red [GlassOS 런처 삭제] link so someone who does not
+ * want to grant everything can uninstall right away.
  */
 public final class PermissionSheet extends FrameLayout {
 
@@ -400,6 +404,38 @@ public final class PermissionSheet extends FrameLayout {
             }
         });
         content.addView(gateRestrictedLink, new LinearLayout.LayoutParams(-1, -2));
+
+        // v1.1.6: one-line offline guarantee — GlassOS has zero network code, so it runs exactly
+        // the same with mobile data / Wi-Fi off (airplane mode included).
+        LinearLayout offlineRow = new LinearLayout(host);
+        offlineRow.setOrientation(LinearLayout.HORIZONTAL);
+        offlineRow.setGravity(Gravity.CENTER);
+        FrameLayout offlineDot = new FrameLayout(host);
+        offlineDot.setBackground(Ui.oval(0x3330D158, 0, 0));
+        offlineDot.addView(new GlyphView(host, GlyphView.CHECK, Ui.SYSTEM_GREEN, 10f),
+                new LayoutParams(Ui.dp(host, 10f), Ui.dp(host, 10f), Gravity.CENTER));
+        offlineRow.addView(offlineDot, new LinearLayout.LayoutParams(Ui.dp(host, 18f), Ui.dp(host, 18f)));
+        TextView offlineText = Ui.text(host, LauncherLogic.OFFLINE_GUARANTEE, 10.5f, 0xB3FFFFFF, Ui.TF_MED);
+        LinearLayout.LayoutParams otlp = new LinearLayout.LayoutParams(-2, -2);
+        otlp.leftMargin = Ui.dp(host, 6f);
+        offlineRow.addView(offlineText, otlp);
+        LinearLayout.LayoutParams orlp = new LinearLayout.LayoutParams(-1, -2);
+        orlp.topMargin = Ui.dp(host, 2f);
+        content.addView(offlineRow, orlp);
+
+        // v1.1.6: quiet self-uninstall link — someone who does not want to grant all 13
+        // permissions can remove GlassOS right from the gate (opens the confirm dialog above it).
+        TextView gateUninstallLink = Ui.text(host, "GlassOS 런처 삭제", 12f, Ui.SYSTEM_RED, Ui.TF_MED);
+        gateUninstallLink.setGravity(Gravity.CENTER);
+        gateUninstallLink.setPadding(Ui.dp(host, 10f), Ui.dp(host, 11f), Ui.dp(host, 10f), Ui.dp(host, 5f));
+        gateUninstallLink.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Ui.haptic(v, HapticFeedbackConstants.VIRTUAL_KEY);
+                host.confirmUninstallSelf();
+            }
+        });
+        Ui.pressable(gateUninstallLink, 0.96f);
+        content.addView(gateUninstallLink, new LinearLayout.LayoutParams(-1, -2));
 
         refreshGate();
 

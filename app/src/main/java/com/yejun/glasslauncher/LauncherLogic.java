@@ -601,6 +601,47 @@ public final class LauncherLogic {
         return !granted && askedBefore && !shouldShowRationale;
     }
 
+    // ---------------- v1.1.6 self uninstall -------------
+
+    /** The one-line offline guarantee shown in the permission gate, the editor and the README. */
+    public static final String OFFLINE_GUARANTEE = "100% 오프라인 작동 (데이터/와이파이 없이 실행)";
+
+    /**
+     * Package URI for Android's own uninstall dialog: "package:<pkg>".
+     * Returns "" for a null / blank package name so the caller never builds "package:null".
+     */
+    public static String uninstallPackageUri(String packageName) {
+        if (packageName == null) return "";
+        String pkg = packageName.trim();
+        return pkg.isEmpty() ? "" : "package:" + pkg;
+    }
+
+    /**
+     * After the user picked [기본 홈 바꾸기] in the self-uninstall flow, the deferred delete
+     * confirmation continues only once the default home app has actually changed away from
+     * GlassOS (defaultHomeHeld == false).
+     */
+    public static boolean uninstallResumeAfterHomeChange(boolean pendingAfterHomeChange, boolean defaultHomeHeld) {
+        return pendingAfterHomeChange && !defaultHomeHeld;
+    }
+
+    /**
+     * Message of the self-uninstall confirmation dialog. When GlassOS is the current default
+     * HOME app the message warns that switching to another launcher (One UI Home 등) first is
+     * safer; otherwise it is the plain "really delete?" confirmation.
+     */
+    public static String uninstallDialogMessage(boolean defaultHomeHeld) {
+        if (defaultHomeHeld) {
+            return "지금 GlassOS가 기본 홈 앱으로 설정되어 있어요.\n"
+                    + "기본 홈 앱을 다른 런처(One UI 홈 등)로 바꾼 뒤 삭제하면 안전해요.\n\n"
+                    + "· [기본 홈 바꾸기] — 다른 런처를 고른 뒤 GlassOS를 다시 열면 삭제를 이어서 해요\n"
+                    + "· [바로 삭제] — 그냥 지우면 홈 버튼을 누를 때 시스템이 새 런처를 물어봐요";
+        }
+        return "GlassOS 런처를 삭제할까요?\n"
+                + "홈 화면 배치 · 폴더 · 잠금화면 설정이 모두 사라져요. (사진 · 연락처 등 다른 데이터는 그대로예요)\n\n"
+                + "삭제를 누르면 Android 확인 창이 한 번 더 뜹니다.";
+    }
+
     // ---------------- edit undo stack ----------------
 
     /** Bounded LIFO undo history used by the custom UI editor. */

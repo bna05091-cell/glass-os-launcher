@@ -1,7 +1,10 @@
 package com.yejun.glasslauncher;
 
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.net.Uri;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.animation.OvershootInterpolator;
@@ -140,6 +143,7 @@ public final class EditSheetView extends FrameLayout {
         buildClockAccentSection();
         buildWidgetSection();
         buildSystemSection();
+        buildAppInfoSection();
 
         // bottom action bar
         LinearLayout bar = new LinearLayout(host);
@@ -554,6 +558,77 @@ public final class EditSheetView extends FrameLayout {
         });
         Ui.pressable(home, 0.96f);
         col.addView(home, hlp);
+    }
+
+    /**
+     * v1.1.6: 맨 아래 "앱 정보 · 관리" 섹션 — 100% 오프라인 작동 안내 한 줄 + 버전 + [앱 정보 열기]
+     * + 조용한 빨간 글씨 [GlassOS 런처 삭제] 버튼.
+     */
+    private void buildAppInfoSection() {
+        LinearLayout col = section("앱 정보 · 관리", null);
+
+        // 100% offline guarantee (v1.1.6)
+        LinearLayout offlineRow = new LinearLayout(host);
+        offlineRow.setOrientation(LinearLayout.HORIZONTAL);
+        offlineRow.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout offlineDot = new FrameLayout(host);
+        offlineDot.setBackground(Ui.oval(0x3330D158, 0, 0));
+        offlineDot.addView(new GlyphView(host, GlyphView.CHECK, Ui.SYSTEM_GREEN, 10f),
+                new LayoutParams(dp(10), dp(10), Gravity.CENTER));
+        offlineRow.addView(offlineDot, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        TextView offlineText = Ui.text(host, LauncherLogic.OFFLINE_GUARANTEE, 11f, 0xCC30D158, Ui.TF_MED);
+        LinearLayout.LayoutParams otlp = new LinearLayout.LayoutParams(-2, -2);
+        otlp.leftMargin = dp(7);
+        offlineRow.addView(offlineText, otlp);
+        LinearLayout.LayoutParams orlp = new LinearLayout.LayoutParams(-1, -2);
+        orlp.topMargin = dp(5);
+        col.addView(offlineRow, orlp);
+
+        TextView version = Ui.text(host, versionLine(), 10.5f, 0x80FFFFFF, Ui.TF_REG);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-1, -2);
+        vlp.topMargin = dp(4);
+        col.addView(version, vlp);
+
+        TextView info = Ui.text(host, "앱 정보 열기 (권한 · 저장공간 · 알림)", 12.5f, 0xFFFFFFFF, Ui.TF_MED);
+        info.setGravity(Gravity.CENTER);
+        info.setPadding(dp(12), dp(10), dp(12), dp(10));
+        info.setBackground(Ui.ripple(Ui.roundRect(0x26FFFFFF, Math.max(1, dp(0.5f)), Ui.HAIRLINE, Ui.dpf(host, 18f)), 0x33FFFFFF));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
+        ilp.topMargin = dp(8);
+        info.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                host.openIntentChain(new Intent[]{new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse(LauncherLogic.uninstallPackageUri(host.getPackageName())))});
+            }
+        });
+        Ui.pressable(info, 0.96f);
+        col.addView(info, ilp);
+
+        // Red text self-uninstall button
+        TextView uninstall = Ui.text(host, "GlassOS 런처 삭제", 13f, Ui.SYSTEM_RED, Ui.TF_MED);
+        uninstall.setGravity(Gravity.CENTER);
+        uninstall.setPadding(dp(12), dp(11), dp(12), dp(11));
+        uninstall.setBackground(Ui.ripple(Ui.roundRect(0x1AFF453A, Math.max(1, dp(0.5f)), 0x55FF453A, Ui.dpf(host, 18f)), 0x33FF453A));
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(-1, -2);
+        ulp.topMargin = dp(8);
+        uninstall.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Ui.haptic(v, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                host.confirmUninstallSelf();
+            }
+        });
+        Ui.pressable(uninstall, 0.96f);
+        col.addView(uninstall, ulp);
+    }
+
+    /** "버전 1.1.6 (8) · com.yejun.glasslauncher" — read straight from the installed package. */
+    private String versionLine() {
+        try {
+            android.content.pm.PackageInfo pi = host.getPackageManager().getPackageInfo(host.getPackageName(), 0);
+            return "버전 " + pi.versionName + " (" + pi.versionCode + ") · " + host.getPackageName();
+        } catch (Throwable ignored) {
+            return "GlassOS 런처 · " + host.getPackageName();
+        }
     }
 
     // ---------------------------------------------------------------- controls

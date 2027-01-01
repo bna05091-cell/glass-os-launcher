@@ -1,16 +1,30 @@
-# GlassOS 런처 (GlassOS Launcher) v1.1.5
+# GlassOS 런처 (GlassOS Launcher) v1.1.6
 
 아이폰(iOS 18 / iOS 26 **리퀴드 글래스**) 스타일의 안드로이드 커스텀 홈 런처.
 Today View · 홈(유리 폴더) · 앱 보관함 3단 구조, 실제 알림 배지, AssistiveTouch, 업그레이드된 제어 센터,
 전원 버튼 잠금화면, 커스텀 UI 편집기까지 들어간 100% 오프라인 런처입니다.
 
+> **100% 오프라인 작동 (데이터/와이파이 없이 실행)** — 비행기 모드에서도 모든 기능이 똑같이 동작해요. 네트워크 코드 0줄.
+
 ## ⬇️ 다운로드
-- **APK (v1.1.5)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.5/GlassOS-Launcher-v1.1.5.apk
-- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.5
+- **APK (v1.1.6)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.6/GlassOS-Launcher-v1.1.6.apk
+- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.6
 - **패키지명**: `com.yejun.glasslauncher`
-- **버전**: `versionCode 7` / `versionName 1.1.5`
+- **버전**: `versionCode 8` / `versionName 1.1.6`
 - **최소 사양**: Android 7.0 (API 24) 이상 · `compileSdk / targetSdk 34`
 - **서명**: 기존과 동일한 debug 키(`SHA-256 c4f880be…f543`) · **v1(JAR) + v2 + v3 서명 모두 포함** → 덮어쓰기 업데이트 가능
+
+## 🗑️ v1.1.6 변경 — GlassOS 런처 자체 삭제 버튼 · 100% 오프라인 명시
+
+| 영역 | 내용 |
+|---|---|
+| 🗑️ 자체 삭제 버튼 | 앱이 스스로를 지울 수 있는 **`GlassOS 런처 삭제`** 버튼을 3곳에 추가했어요. 누르면 확인 다이얼로그 → Android 기본 삭제 창(`Intent.ACTION_DELETE`, `package:com.yejun.glasslauncher`)이 뜨고, 그 창을 열 수 없으면 **앱 정보 화면(설정 → 애플리케이션 → GlassOS 런처)으로 폴백**해 거기서 [삭제]를 누르게 안내해요. |
+| 🏠 기본 홈 앱일 때 안내 | 지금 GlassOS가 **기본 홈 앱**이면 다이얼로그에 **“기본 홈 앱을 다른 런처(One UI 홈 등)로 바꾼 뒤 삭제하면 안전해요”** 안내와 함께 **[기본 홈 바꾸기] / [바로 삭제] / [취소]** 세 선택을 보여줘요. [기본 홈 바꾸기]는 시스템 홈 앱 선택 화면(`ACTION_HOME_SETTINGS`)을 열고, 다른 런처를 고른 뒤 GlassOS를 다시 열면 **삭제 확인을 이어서** 진행해요(대기 상태는 SharedPreferences에 저장되어 프로세스가 꺼져도 유지). [바로 삭제]는 그대로 Android 삭제 창을 띄워요. |
+| 1️⃣ 권한 게이트 하단 | `PermissionSheet` 시작 게이트 맨 아래에 조용한 빨간 **`GlassOS 런처 삭제`** 링크 — 13개 권한을 다 켜고 싶지 않을 때 바로 지울 수 있어요. |
+| 2️⃣ 편집기 맨 아래 | `EditSheetView` 맨 아래 **`앱 정보 · 관리`** 섹션 — `100% 오프라인 작동 (데이터/와이파이 없이 실행)` 한 줄 + `버전 1.1.6 (8) · com.yejun.glasslauncher` + **[앱 정보 열기]** + 빨간 글씨 **[GlassOS 런처 삭제]** 버튼. |
+| 3️⃣ 제어 센터 맨 아래 | `ControlCenterOverlay` 맨 아래(권한 카드 다음)에 조용한 빨간 **`GlassOS 런처 삭제`** 텍스트 버튼. 스크롤뷰가 **내비게이션 바 인셋 + 28dp** 하단 패딩을 그대로 이고 있어(`clipToPadding=false`) 삼성 3버튼 내비바 위로 스크롤할 수 있어요. |
+| 📴 오프라인 확인 · 명시 | 전 소스 다시 확인 — **외부 네트워크/HTTP 호출 0줄**(`java.net`·`HttpURLConnection`·`WebView`·소켓·다운로더 없음), `INTERNET`/`ACCESS_NETWORK_STATE`는 선언만 있고 사용 코드 없음. 게이트·편집기·README에 **“100% 오프라인 작동 (데이터/와이파이 없이 실행)”** 한 줄 명시. |
+| 🧪 로직 | `LauncherLogic`에 순수 Java 셀프 삭제 로직 추가(`OFFLINE_GUARANTEE` · `uninstallPackageUri` · `uninstallResumeAfterHomeChange` · `uninstallDialogMessage`) + JVM 테스트 19개 추가. |
 
 ## 🔒 v1.1.5 변경 — 필수 권한 시작 게이트 (권한 다 허용하기 전엔 시작 불가!)
 
@@ -87,7 +101,7 @@ Today View · 홈(유리 폴더) · 앱 보관함 3단 구조, 실제 알림 배
 | 크래시 방지 | `CrashReporter`(미처리 예외 기록 → 다음 실행 시 [복사] 다이얼로그), FGS 시작 가드(중복 startForegroundService 5초 타임아웃 크래시 수정), Android 14 `RECEIVER_NOT_EXPORTED` 일괄 적용, 동기 앱 로딩(첫 프레임부터 아이콘·독 표시), 전 구간 try-catch 격리 |
 
 ## 🔒 개인정보
-- 코드에 네트워크 통신 코드가 **한 줄도 없습니다** (광고·추적·외부 전송 0). `INTERNET`/`ACCESS_NETWORK_STATE`는 선언만.
+- **100% 오프라인 작동 (데이터/와이파이 없이 실행)** — 코드에 네트워크 통신 코드가 **한 줄도 없습니다** (광고·추적·외부 전송 0). `INTERNET`/`ACCESS_NETWORK_STATE`는 선언만 되어 있고 어디에서도 사용하지 않으며, 와이파이/모바일 데이터를 꺼도 모든 기능이 동일하게 동작합니다.
 - 알림 접근: 알림의 **패키지 이름과 개수만** 셉니다(제목·내용·텍스트 미읽음).
 - 접근성 서비스: 전역 액션 실행만 하며 `canRetrieveWindowContent=false`.
 - 캘린더: 기기 안에서 다음 일정 1건만 읽어 Today View에 표시.
@@ -95,7 +109,7 @@ Today View · 홈(유리 폴더) · 앱 보관함 3단 구조, 실제 알림 배
 
 ## 🧪 테스트 & 빌드
 ```bash
-./jvm-tests/run-tests.sh          # 순수 Java 로직 JVM 테스트 514/514
+./jvm-tests/run-tests.sh          # 순수 Java 로직 JVM 테스트 533/533
 cd glass-os-launcher
 JAVA_HOME=/workspace/.tmp/toolchain/jdk-17.0.21.1+2 \
 ANDROID_HOME=/workspace/.tmp/toolchain/android-sdk \

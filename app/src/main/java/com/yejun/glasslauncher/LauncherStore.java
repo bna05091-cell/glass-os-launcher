@@ -21,6 +21,7 @@ public final class LauncherStore {
     private static final String KEY_LOCK_ENABLED = "lock_service_enabled";
     private static final String KEY_BANNER_DISMISSED = "perm_banner_dismissed";
     private static final String KEY_ASSISTIVE = "assistive_touch_enabled";
+    private static final String KEY_UNINSTALL_PENDING = "uninstall_pending_home_change";
     private static final int MAX_UNDO = 20;
     private static final int MAX_RECENT = 8;
 
@@ -129,6 +130,13 @@ public final class LauncherStore {
     /** AssistiveTouch floating button — OFF by default (editor toggle). */
     public boolean isAssistiveTouchEnabled() { return sp.getBoolean(KEY_ASSISTIVE, false); }
     public void setAssistiveTouch(boolean v) { sp.edit().putBoolean(KEY_ASSISTIVE, v).apply(); }
+
+    /**
+     * v1.1.6: the user picked [기본 홈 바꾸기] in the self-uninstall flow — once the default home
+     * app has changed away from GlassOS the delete confirmation continues (survives process death).
+     */
+    public boolean isUninstallPendingHomeChange() { return sp.getBoolean(KEY_UNINSTALL_PENDING, false); }
+    public void setUninstallPendingHomeChange(boolean v) { sp.edit().putBoolean(KEY_UNINSTALL_PENDING, v).apply(); }
 
     public int undoLimit() { return MAX_UNDO; }
 
