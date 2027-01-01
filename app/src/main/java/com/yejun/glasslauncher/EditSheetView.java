@@ -767,6 +767,7 @@ public final class EditSheetView extends FrameLayout {
         host.previewConfig(original);
         host.endEditMode();
         host.closeOverlay(this);
+        host.clearHomeBlurIfNoOverlays();
         host.showToast("임시저장했어요 — 편집을 다시 열면 이어서 할 수 있어요");
     }
 
@@ -774,6 +775,7 @@ public final class EditSheetView extends FrameLayout {
         host.applyConfigFromEditor(working.copy());
         host.endEditMode();
         host.closeOverlay(this);
+        host.clearHomeBlurIfNoOverlays();
         host.showToast("적용했어요!");
     }
 
@@ -782,6 +784,7 @@ public final class EditSheetView extends FrameLayout {
         host.previewConfig(original);
         host.endEditMode();
         host.closeOverlay(this);
+        host.clearHomeBlurIfNoOverlays();
     }
 
     public LauncherConfig working() { return working; }

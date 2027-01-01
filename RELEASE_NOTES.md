@@ -1,52 +1,55 @@
-# GlassOS 런처 v1.1.3 — SnapPager 크래시 핫픽스 · 아이폰식 앱 꾹 누르기 퀵 메뉴 · 흔들기(Jiggle)
+# GlassOS 런처 v1.1.4 — 블러 안 사라지는 버그 핫픽스 · 제어 센터 디테일 4종 · 밝기/볼륨 위아래 슬라이드 · 전수 버그 점검
 
-`com.yejun.glasslauncher` · `versionCode 5` · `versionName 1.1.3` · minSdk 24 / targetSdk 34
+`com.yejun.glasslauncher` · `versionCode 6` · `versionName 1.1.4` · minSdk 24 / targetSdk 34
 기존 debug 서명 키 그대로(`SHA-256 c4f880be5b660664a88118cf07ebcfe14e5c0ab27921579db140e0041aa2f543`) · v1 + v2 + v3 3중 서명 → 덮어쓰기 업데이트 가능. 앱 배치·폴더·설정 보존.
 
-## 🔴 1. 편집 모드 → 뒤로가기 크래시 (SnapPager `IllegalStateException`)
+## 🔴 1. 블러가 안 사라지던 버그 (`MainActivity.animateHomeBlur` / `clearHomeBlur`)
 
-예준님이 보내 주신 실제 스택트레이스:
-```
-java.lang.IllegalStateException: The specified child already has a parent. You must call removeView() on the child's parent first.
-    at com.yejun.glasslauncher.SnapPager.setPages(SnapPager.java:54)
-    at com.yejun.glasslauncher.MainActivity.buildPages(MainActivity.java:1216)
-    at com.yejun.glasslauncher.MainActivity.rebuildHomeInternal(MainActivity.java:640)
-    at com.yejun.glasslauncher.MainActivity.rebuildHome(MainActivity.java:514)
-    at com.yejun.glasslauncher.MainActivity.endEditMode(MainActivity.java:1938)
-    at com.yejun.glasslauncher.MainActivity.onBackPressed(MainActivity.java:2785)
-```
+예준님이 보내 주신 제어 센터 스크린샷에서 확인된 문제: 제어 센터/스포트라이트를 닫아도 홈 화면에 블러가 그대로 남아 있는 경우가 있었습니다.
 
-- **원인**: 앱 보관함 페이지(`AppLibraryPage`)는 한 번 만들어 두고 모든 홈 재빌드에 재사용되는데, 이전 `SnapPager`의 strip이 아직 그 페이지를 자식으로 들고 있는데도 새 pager의 `strip.addView(p, lp)`를 호출 → Android가 "이미 부모가 있다"며 예외. 편집 모드에서 뒤로가기를 누르면 `endEditMode() → rebuildHome() → buildPages()`가 즉시 실행되면서 100% 재현됐습니다.
+- **원인 1 — 뒤로가기로 닫으면 블러 해제 애니메이션 자체를 안 탐**: `MainActivity.onBackPressed()`가 `closeOverlay(top)`만 호출해 `ControlCenterOverlay.close()` / `SpotlightOverlay.close()`의 `animateHomeBlur(0f, 220)`이 실행되지 않았습니다. → 뒤로가기로 닫으면 블러(12~16dp)가 그대로 고정.
+- **원인 2 — 애니메이터 취소 시 0으로 안 내려감**: `ValueAnimator`가 중간에 `cancel()`되면(다른 오버레이 열기·종료 등) 마지막 `onAnimationUpdate` 값에서 멈춰 블러가 남았습니다.
 - **수정**:
-  - `SnapPager.setPages()`: null과 **동일 View 인스턴스 중복을 제거**(`LauncherLogic.uniqueNonNull`)하고, `strip.addView()` 전에 **`if (p.getParent() instanceof ViewGroup) ((ViewGroup) p.getParent()).removeView(p)`** 로 기존 부모에서 반드시 분리. 분리가 불가능한 이상 상태면 그 페이지만 건너뛰어 절대 크래시하지 않음.
-  - `MainActivity.buildPages()`: 페이지를 추가할 때 `addPageView()`로 중복·null을 막고 이전 부모에서 미리 분리(`libraryPage` 포함)한 뒤, `pager.setPages(LauncherLogic.uniqueNonNull(pageViews))`로 넘김.
-  - 앱 전체 `addView` 재사용 지점 점검: `island`(이미 `removeView` 후 재부착), `dock`·`todayPage`·`folderOverlay`는 매번 새로 생성, `AppLibraryPage.refresh()`·`PermissionSheet`·`SpotlightOverlay`·`FolderOverlay.rebuild()`는 `removeAllViews()` 후 새 뷰만 추가 — 추가 위험 지점 없음.
+  - `animateHomeBlur(targetPx, duration)`에 **`AnimatorListenerAdapter` 추가** — `targetPx <= 0.1f`이면 **취소/종료 여부와 무관하게** `homeBlurCurrent = 0f; Ui.setBlur(homeContent, 0f);`(= `setRenderEffect(null)`).
+  - 새 `clearHomeBlur()` — 애니메이터 취소·상태 초기화·`Ui.setBlur(homeContent, 0f)`를 무조건 수행(멱등·예외 없음).
+  - `MainActivity.closeOverlay(v)`에서 **오버레이 스택이 비면 즉시 `clearHomeBlur()`** — X 버튼·바깥 탭·뒤로가기·액션 등 모든 닫기 경로가 이 함수 하나로 모이므로 어떤 경로로 닫아도 블러가 남지 않습니다.
+  - `MainActivity.onResume()`에서도 열린 오버레이가 없으면 `clearHomeBlur()`.
+  - `closePermissionSheet()` / 뒤로가기 처리 뒤에도 `clearHomeBlurIfNoOverlays()`.
+  - 모든 오버레이 닫기 경로에 명시 호출: `ControlCenterOverlay.close()`, `SpotlightOverlay.close()/closeThenLaunch()`, `FolderOverlay.close()/closeThenLaunch()`, `EditSheetView.apply()/cancel()/saveDraftAndClose()`, `MainActivity.closePermissionSheet()`, `QuickMenu` 닫기.
+  - 뒤로가기로 제어 센터/스포트라이트를 닫을 때도 각 오버레이의 `close()`(슬라이드 아웃 + 블러 페이드아웃)를 타도록 `onBackPressed()` 수정.
 
-## 🟠 2. 아이폰식 "앱 꾹 누르기" 유리 퀵 메뉴
+## 🟠 2. 제어 센터 스크린샷에서 찾은 UI 디테일 4종 (`ControlCenterOverlay`)
 
-- `QuickMenu.java` 신규: 앱을 길게 누르면 화면 하단의 큰 시트 대신 **누른 아이콘 바로 위(공간 없으면 아래)에 작은 리퀴드 글래스 카드가 톡! 하고 튀어나옵니다**(아이콘 중심 피벗, 230ms 오버슈트 스케일, 0.72→1.0).
-- 구성: 상단에 앱 아이콘(28dp)+이름 헤더 → **앱 삭제(빨간 글씨 #FF453A, 휴지통 글리프)** · **앱 숨기기** · **앱 정보** · **홈 화면 편집** → 얇은 구분선 → 취소. 바깥을 탭하거나 뒤로가기로 닫힘.
-- `앱 삭제`는 Android 시스템 삭제 확인 창(`ACTION_DELETE`)을 띄웁니다(최종 확인은 Android가 담당).
-- 기존의 폴더 묶기·독 넣기·순서 이동 같은 고급 정리는 메뉴 맨 아래 **`폴더·독·순서 정리…`** 로 그대로 열 수 있어 기능이 사라지지 않습니다.
-- 새 글리프 3종을 `GlyphView`에 추가: `TRASH`(휴지통) · `EYE_OFF`(숨기기) · `INFO`(정보).
-- 홈·독 아이콘 모두, 앱 보관함·Today View·카테고리 시트의 길게 누르기에도 동일 적용.
+1. **밝기(해)·볼륨(스피커) 캡슐 아이콘 가독성**: 흰색 채움 막대가 아이콘 위치까지 올라오면 흰 아이콘이 묻혀 거의 안 보이던 문제 → **채움 상단이 아이콘 위쪽 끝(14dp 여백 + 24dp 글리프)을 넘는 순간 아이콘 색을 `#1C1C1E`(다크 차콜)로 자동 반전**, 내려가면 `#FFFFFF`로 복귀. 밝기·볼륨 동일.
+2. **하단 4칸 타일(`화면 회전`/`방해금지`/`기본 홈 앱`/`설정`) 부제 정렬**: 부제가 왼쪽으로 쏠리고(폭 초과 시 왼쪽이 잘림) `열기`만 왼쪽에 붙어 있던 문제 → **제목·부제 모두 타일 전체 폭 + `Gravity.CENTER_HORIZONTAL`**, 제목은 1줄 말줄임, 부제는 **최대 2줄 중앙 정렬 + 말줄임**(`자동 회전` / `꺼짐` 처럼 자연스럽게 두 줄). 아이콘도 `CENTER_HORIZONTAL` 명시.
+3. **`시스템 제어` 안의 `알림` 아이콘 오표시**: 초승달(🌙)로 나오던 것을 **새 `GlyphView.BELL`(종) 글리프**로 교체(돔형 몸통 + 윗 고리 + 아래 흔들쇠). AssistiveTouch 메뉴의 `알림`도 같은 종 아이콘으로 통일.
+4. **맨 아래 `잠금화면 서비스 끄기` ↔ 삼성 3버튼 내비바 겹침**: 제어 센터 `ScrollView` 자체에 **내비게이션 바 인셋 + 28dp 하단 패딩**을 주고 `clipToPadding=false`(내용은 유리 뒤로 지나가되 끝까지 스크롤하면 내비바 위로 완전히 올라옴). 창 인셋이 아직 안 들어온 경우를 대비해 `navigation_bar_height` 리소스로 폴백(`Math.max(insetBottom, navBarHeight)`). 내부 컬럼 하단 패딩은 8dp로 정리.
 
-## 🟡 3. 흔들기(Jiggle) 모드 — 홈 + 독 전부, – 배지 확인 메뉴
+## 🟠 3. 밝기·볼륨 — "눌러서 변경"이 아니라 **위아래로 슬라이드** (`CapsuleSliderView`)
 
-- **진입**: 퀵 메뉴의 `홈 화면 편집` 을 누르거나, 홈의 **빈 공간을 길게 누르면** 즉시 흔들기 모드(전에는 무거운 설정 편집기가 열렸음). 상단 우측 **[완료]** 버튼이 표시됩니다.
-- **흔들림**: 홈 그리드의 모든 앱·폴더 + **독 아이콘까지** ±2.0~2.48°로 좌우로 계속 흔들림(아이콘마다 위상·주기를 살짝 다르게 해서 자연스럽게). 이전에는 `buildPages()`가 `jiggleViews.clear()`를 호출해 독 아이콘이 흔들리지 않던 문제도 `dockJiggleViews` 분리로 수정.
-- **– 배지**: 탭하면 바로 숨기지 않고 작은 유리 확인 메뉴 **`홈 화면에서 제거` / `앱 삭제(빨간 글씨)`** 가 뜹니다.
-  - `홈 화면에서 제거`: 홈 그리드에서 숨기고(독에 있으면 독 슬롯도 비움) 앱 보관함에는 그대로 유지.
-  - `앱 삭제`: Android 삭제 확인 창.
-- 흔들기 모드에서 아이콘을 탭하면 같은 퀵 메뉴가 열립니다(홈·독 동일).
-- **종료**: 우상단 **[완료]** 또는 뒤로가기 → `stopJiggle()`로 애니메이션 정리 후 안전 복귀. SnapPager 크래시가 고쳐져 뒤로가기로도 절대 튕기지 않습니다.
+- 제어 센터 세로 `ScrollView`가 몇 px만 움직여도 터치를 가로채 슬라이더가 따라오지 못하던 문제를 수정.
+- **`ACTION_DOWN`·`ACTION_MOVE`에서 `getParent().requestDisallowInterceptTouchEvent(true)`** → 스크롤뷰가 터치를 뺏지 못합니다. `ACTION_UP`·`ACTION_CANCEL`에서 `false`로 해제.
+- `y` 위치 비율(아래 0% ~ 위 100%, 6dp 여유)로 **손가락을 따라 실시간 부드럽게** 조절, 10% 단위마다 가벼운 햅틱. 드래그 중 캡슐은 살짝 커지고 놓으면 스프링 복귀.
+- **캡슐을 톡 탭해도** 그 위치 값으로 변경 가능(주 조작은 위아래 슬라이드).
+
+## 🟢 4. v1.1.4 전수 버그 점검에서 함께 고친 것
+
+| 영역 | 내용 |
+|---|---|
+| 스포트라이트 뒤로가기 시 키보드 잔존 | `onBackPressed → closeOverlay`로 닫히면 IME가 안 내려가 홈 위에 키보드가 남던 문제 → `SpotlightOverlay.hideKeyboard()`를 `closeOverlay`에서도 호출 |
+| Dynamic Island 빠른 두 번 탭 | 확장 패널이 오버레이 스택에 2개 쌓이던 문제 → `expand()`에 `host.hasOverlay()` 가드 |
+| 권한 체크리스트 중복 | 제어 센터 위에서 두 번 탭하면 `PermissionSheet`가 2장 쌓이던 문제 → 이미 열려 있으면 새로 만들지 않고 `refresh()`만 |
+| 퀵 메뉴 위치 잡기 루프 | 메뉴가 측정되기 전에 닫히면 `place` Runnable이 16ms마다 영원히 재게시되던 루프 → 부모 이탈 시 중단 + 최대 40회 제한 |
+| AssistiveTouch `snapToEdge` 애니메이터 | 서비스 파괴 시 진행 중인 `ValueAnimator` 취소(서비스 참조 누수 방지) |
 
 ## ✅ 검증
-- JVM 로직 테스트: **477/477 통과** (`LauncherLogic.uniqueNonNull` 페이지 목록 정리 테스트 5개 추가).
-- APK: `aapt2` → `versionCode 5`, `versionName 1.1.3`, minSdk 24 / targetSdk 34.
+- JVM 로직 테스트: **477/477 통과** (`jvm-tests/run-tests.sh`).
+- APK: `aapt2 dump badging` → `versionCode 6`, `versionName 1.1.4`, `sdkVersion 24`, `targetSdkVersion 34`.
 - `apksigner verify --min-sdk-version 23`: **v1=true, v2=true, v3=true**, 인증서 SHA-256 `c4f880be…f543` 동일, `zipalign -c 4` 정상, `META-INF/CERT.RSA·CERT.SF·MANIFEST.MF` 포함.
+- SHA-256(v1.1.4 APK): `95c729ae4e8e1b11f2b62c0d643665560f0029e4ed7a7e315e0c5355c537a1f5`
 
 ## ⚠️ 실기기 확인이 필요한 부분 (빌드 환경에 실기기 없음)
-- 편집(흔들기) 모드에서 뒤로가기·[완료]로 홈 복귀 시 크래시 없이 돌아오는지.
-- 앱 꾹 누르기 → 퀵 메뉴가 누른 아이콘 위에 톡 뜨는 위치·애니메이션, 앱 삭제/숨기기/정보/홈 화면 편집 동작.
-- 흔들기 모드에서 홈·독 아이콘 모두 흔들리는지, – 배지 → [홈 화면에서 제거]·[앱 삭제] 확인 메뉴 동작.
+- 제어 센터를 X·바깥 탭·**뒤로가기** 어느 쪽으로 닫아도 홈 블러가 즉시 사라지는지.
+- 밝기·볼륨 캡슐을 **위/아래로 드래그**했을 때 스크롤뷰에 뺏기지 않고 값이 따라 움직이는지, 탭도 되는지, 채움이 아이콘을 덮을 때 아이콘이 다크 차콜로 보이는지.
+- 하단 4칸 타일 제목·부제가 정중앙에 예쁘게(2줄 포함) 보이는지, `시스템 제어`의 `알림`이 종 모양인지.
+- 제어 센터를 맨 아래까지 스크롤했을 때 `잠금화면 서비스 끄기`가 삼성 3버튼 내비바 위로 완전히 올라오는지.

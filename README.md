@@ -1,18 +1,30 @@
-# GlassOS 런처 (GlassOS Launcher) v1.1.3
+# GlassOS 런처 (GlassOS Launcher) v1.1.4
 
 아이폰(iOS 18 / iOS 26 **리퀴드 글래스**) 스타일의 안드로이드 커스텀 홈 런처.
 Today View · 홈(유리 폴더) · 앱 보관함 3단 구조, 실제 알림 배지, AssistiveTouch, 업그레이드된 제어 센터,
 전원 버튼 잠금화면, 커스텀 UI 편집기까지 들어간 100% 오프라인 런처입니다.
 
 ## ⬇️ 다운로드
-- **APK (v1.1.3)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.3/GlassOS-Launcher-v1.1.3.apk
-- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.3
+- **APK (v1.1.4)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.4/GlassOS-Launcher-v1.1.4.apk
+- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.4
 - **패키지명**: `com.yejun.glasslauncher`
-- **버전**: `versionCode 5` / `versionName 1.1.3`
+- **버전**: `versionCode 6` / `versionName 1.1.4`
 - **최소 사양**: Android 7.0 (API 24) 이상 · `compileSdk / targetSdk 34`
 - **서명**: 기존과 동일한 debug 키(`SHA-256 c4f880be…f543`) · **v1(JAR) + v2 + v3 서명 모두 포함** → 덮어쓰기 업데이트 가능
 
-## 🆕 v1.1.3 변경 (핫픽스)
+## 🆕 v1.1.4 변경 (핫픽스)
+
+| 영역 | 내용 |
+|---|---|
+| 🔴 블러 안 사라지는 버그 | `animateHomeBlur`에 `AnimatorListenerAdapter` 추가(목표 0이면 취소·종료 여부와 무관하게 `homeBlurCurrent=0`, `Ui.setBlur(homeContent, 0f)` = `setRenderEffect(null)`), 새 `clearHomeBlur()` 추가. `MainActivity.closeOverlay()`에서 오버레이 스택이 비면 즉시 `clearHomeBlur()`(뒤로가기·바깥 탭·X 모두 한 경로), `onResume()`·`closePermissionSheet()`·모든 오버레이(`ControlCenter`·`Spotlight`·`Folder`·`EditSheet`·`PermissionSheet`·`QuickMenu`) 닫기에서 `clearHomeBlurIfNoOverlays()`. 뒤로가기로 닫을 때도 각 오버레이 `close()`를 타게 수정 |
+| 🟠 제어 센터 아이콘 가독성 | 밝기(해)·볼륨(스피커) 캡슐의 흰 채움이 아이콘을 덮으면 아이콘을 **#1C1C1E(다크 차콜)**로 자동 반전, 내려가면 #FFFFFF |
+| 🟠 하단 4칸 타일 정렬 | `화면 회전`/`방해금지`/`기본 홈 앱`/`설정`의 제목·부제를 타일 전체 폭 + `CENTER_HORIZONTAL` 중앙 정렬(제목 1줄·부제 최대 2줄, 말줄임) |
+| 🟠 알림 아이콘 | `시스템 제어`의 `알림`이 초승달(🌙)로 나오던 것 → 새 **`GlyphView.BELL`(종)** 글리프로 교체(AssistiveTouch `알림`도 동일) |
+| 🟠 내비바 겹침 | 제어 센터 `ScrollView`에 **내비게이션 바 인셋 + 28dp** 하단 패딩(`clipToPadding=false`, `navigation_bar_height` 폴백) → 맨 아래 `잠금화면 서비스 끄기`가 삼성 3버튼 내비바 위로 올라옴 |
+| 🟠 밝기·볼륨 위아래 슬라이드 | `CapsuleSliderView`가 `ACTION_DOWN`/`ACTION_MOVE`에서 `requestDisallowInterceptTouchEvent(true)`로 스크롤뷰 가로채기를 차단, Y 위치 비율로 실시간 조절(10% 햅틱), 탭도 지원, UP/CANCEL에서 해제 |
+| 🟢 전수 점검 수정 | 스포트라이트 뒤로가기 시 IME 잔존 수정 · Dynamic Island 중복 확장 가드 · `PermissionSheet` 중복 방지 · 퀵 메뉴 위치 루프 무한 재게시 수정 · AssistiveTouch `snapToEdge` 애니메이터 취소 |
+
+## 📱 v1.1.3 변경 (핫픽스)
 
 | 영역 | 내용 |
 |---|---|

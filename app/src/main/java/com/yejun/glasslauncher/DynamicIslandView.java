@@ -282,6 +282,8 @@ public final class DynamicIslandView extends FrameLayout {
 
     private void expand() {
         try {
+            // v1.1.4: a fast double-tap used to push two identical panels on the overlay stack.
+            if (host.hasOverlay()) return;
             final FrameLayout ov = new FrameLayout(host);
             View dim = new View(host);
             dim.setBackgroundColor(0x66000000);

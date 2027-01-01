@@ -364,6 +364,9 @@ public class MainActivity extends Activity {
             applyAssistiveTouchSetting();
             refreshBatteryFromSticky();
             updateStorageViews();
+            // v1.1.4 blur-leak guard: whenever we come back with no overlay on screen the home
+            // content must be completely blur-free (e.g. an overlay was dismissed while away).
+            if (overlayStack.isEmpty()) clearHomeBlur();
             if (!overlayStack.isEmpty()) {
                 View top = overlayStack.get(overlayStack.size() - 1);
                 if (top instanceof PermissionSheet) ((PermissionSheet) top).refresh();
@@ -1918,6 +1921,14 @@ public class MainActivity extends Activity {
             return;
         }
         if (v == editSheet) editSheet = null;
+        // v1.1.4: Spotlight can be dismissed by BACK (without its own close()) — drop the IME here.
+        if (v instanceof SpotlightOverlay) {
+            try { ((SpotlightOverlay) v).hideKeyboard(); } catch (Throwable ignored) { }
+        }
+        // v1.1.4 blur-leak fix: every overlay close path (X button, dim tap, back press, action)
+        // funnels through here. Once the stack is empty the home blur MUST be gone — no matter
+        // whether the blur-out animation was cancelled, skipped or interrupted.
+        if (overlayStack.isEmpty()) clearHomeBlur();
         try {
             v.animate().alpha(0f).setDuration(170).setInterpolator(new DecelerateInterpolator(1.6f))
                     .withEndAction(new Runnable() {
@@ -1941,7 +1952,22 @@ public class MainActivity extends Activity {
     }
 
     public void openPermissionSheet() {
+        // v1.1.4: never stack a second permission sheet on a double-tap (one may already sit above
+        // the Control Center, which is why we check for an existing sheet instead of an empty stack).
+        try {
+            for (int i = overlayStack.size() - 1; i >= 0; i--) {
+                if (overlayStack.get(i) instanceof PermissionSheet) {
+                    try { ((PermissionSheet) overlayStack.get(i)).refresh(); } catch (Throwable ignored) { }
+                    return;
+                }
+            }
+        } catch (Throwable ignored) { }
         try { pushOverlay(new PermissionSheet(this)); } catch (Throwable t) { CrashReporter.record(this, "openPermissionSheet", t); }
+    }
+
+    /** True while any overlay (Control Center, Spotlight, folder, sheet…) is on screen. */
+    public boolean hasOverlay() {
+        return !overlayStack.isEmpty();
     }
 
     public void openEditSheet() {
@@ -2021,14 +2047,42 @@ public class MainActivity extends Activity {
         try { if (pager != null && pager.getPageCount() > 0) pager.goToPage(0, true); } catch (Throwable ignored) { }
     }
 
+    /**
+     * v1.1.4 blur-leak fix: strips the GPU blur from the home content unconditionally and resets
+     * the animator state. Idempotent, never throws — safe to call from any close/cancel path.
+     */
+    public void clearHomeBlur() {
+        try {
+            if (homeBlurAnim != null) {
+                android.animation.ValueAnimator a = homeBlurAnim;
+                homeBlurAnim = null;
+                a.cancel();
+            }
+        } catch (Throwable ignored) { }
+        homeBlurAnim = null;
+        homeBlurCurrent = 0f;
+        try { Ui.setBlur(homeContent, 0f); } catch (Throwable ignored) { }
+    }
+
+    /** Clears the home blur when no overlay is left open (called by every overlay close path). */
+    public void clearHomeBlurIfNoOverlays() {
+        if (overlayStack.isEmpty()) clearHomeBlur();
+    }
+
     public void animateHomeBlur(float targetPx, long duration) {
         if (Build.VERSION.SDK_INT < 31 || homeContent == null) return;
+        final float target = Math.max(0f, targetPx);
         try {
+            // Cancel first: the old animator's onAnimationEnd (snap-to-zero) runs synchronously,
+            // so homeBlurCurrent below already reflects the forced clean state.
             if (homeBlurAnim != null) homeBlurAnim.cancel();
-            homeBlurAnim = android.animation.ValueAnimator.ofFloat(homeBlurCurrent, targetPx);
-            homeBlurAnim.setDuration(duration);
-            homeBlurAnim.setInterpolator(new DecelerateInterpolator(1.6f));
-            homeBlurAnim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            final float start = homeBlurCurrent;
+            if (target <= 0.1f && duration <= 0) { clearHomeBlur(); return; }
+            final android.animation.ValueAnimator anim = android.animation.ValueAnimator.ofFloat(start, target);
+            homeBlurAnim = anim;
+            anim.setDuration(Math.max(1L, duration));
+            anim.setInterpolator(new DecelerateInterpolator(1.6f));
+            anim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
                 @Override public void onAnimationUpdate(android.animation.ValueAnimator a) {
                     try {
                         homeBlurCurrent = (Float) a.getAnimatedValue();
@@ -2036,8 +2090,29 @@ public class MainActivity extends Activity {
                     } catch (Throwable ignored) { }
                 }
             });
-            homeBlurAnim.start();
-        } catch (Throwable ignored) { }
+            anim.addListener(new android.animation.AnimatorListenerAdapter() {
+                private boolean cancelled = false;
+                @Override public void onAnimationCancel(android.animation.Animator a) { cancelled = true; }
+                @Override public void onAnimationEnd(android.animation.Animator a) {
+                    // v1.1.4: a blur-out that is cancelled or ends mid-way must never leave blur
+                    // behind — when the target is 0 always snap homeContent to a clean effect-free view.
+                    try {
+                        if (target <= 0.1f) {
+                            homeBlurCurrent = 0f;
+                            Ui.setBlur(homeContent, 0f);
+                            if (homeBlurAnim == anim) homeBlurAnim = null;
+                        } else if (!cancelled) {
+                            homeBlurCurrent = target;
+                            Ui.setBlur(homeContent, target);
+                            if (homeBlurAnim == anim) homeBlurAnim = null;
+                        }
+                    } catch (Throwable ignored) { }
+                }
+            });
+            anim.start();
+        } catch (Throwable ignored) {
+            if (target <= 0.1f) clearHomeBlur();
+        }
     }
 
     public void post(Runnable r) { handler.post(r); }
@@ -2667,6 +2742,7 @@ public class MainActivity extends Activity {
             store.setPermBannerDismissed(true);
         } catch (Throwable ignored) { }
         closeOverlay(sheet);
+        clearHomeBlurIfNoOverlays();
         try { rebuildHome(); } catch (Throwable ignored) { }
     }
 
@@ -2909,12 +2985,16 @@ public class MainActivity extends Activity {
                 if (top instanceof EditSheetView) ((EditSheetView) top).cancel();
                 else if (top instanceof FolderOverlay) ((FolderOverlay) top).close();
                 else if (top instanceof PermissionSheet) closePermissionSheet(top);
+                else if (top instanceof ControlCenterOverlay) ((ControlCenterOverlay) top).close();
+                else if (top instanceof SpotlightOverlay) ((SpotlightOverlay) top).close();
                 else if ("glassos_welcome".equals(top.getTag())) closeWelcome(top);
                 else closeOverlay(top);
             } catch (Throwable t) {
                 if (top instanceof PermissionSheet) closePermissionSheet(top);
                 else closeOverlay(top);
             }
+            // v1.1.4: back press is a close like any other — never leave the home blurred behind.
+            clearHomeBlurIfNoOverlays();
             return;
         }
         // Home screen: back does nothing (never exits the launcher)

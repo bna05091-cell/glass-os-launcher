@@ -171,6 +171,7 @@ public final class FolderOverlay extends FrameLayout {
         if (closing) return;
         closing = true;
         host.closeOverlay(this);
+        host.clearHomeBlurIfNoOverlays();
         host.launchAppAfterClose(app);
     }
 
@@ -180,10 +181,14 @@ public final class FolderOverlay extends FrameLayout {
         try {
             panel.animate().alpha(0f).scaleX(0.85f).scaleY(0.85f).setDuration(150)
                     .withLayer().withEndAction(new Runnable() {
-                        @Override public void run() { host.closeOverlay(FolderOverlay.this); }
+                        @Override public void run() {
+                            host.closeOverlay(FolderOverlay.this);
+                            host.clearHomeBlurIfNoOverlays();
+                        }
                     }).start();
         } catch (Throwable t) {
             host.closeOverlay(this);
+            host.clearHomeBlurIfNoOverlays();
         }
     }
 

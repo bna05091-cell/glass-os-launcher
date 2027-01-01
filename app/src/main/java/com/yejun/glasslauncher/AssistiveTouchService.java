@@ -60,6 +60,7 @@ public class AssistiveTouchService extends Service {
     private View button;
     private FrameLayout menuWindow;
     private WindowManager.LayoutParams buttonLp;
+    private ValueAnimator snapAnim;
     private int sizePx;
     private int touchSlop;
     private float downRawX, downRawY;
@@ -334,7 +335,9 @@ public class AssistiveTouchService extends Service {
             int margin = Ui.dp(this, 6f);
             int target = (buttonLp.x + sizePx / 2 < screenW / 2) ? margin : screenW - sizePx - margin;
             final int start = buttonLp.x;
+            try { if (snapAnim != null) snapAnim.cancel(); } catch (Throwable ignored) { }
             ValueAnimator va = ValueAnimator.ofInt(start, target);
+            snapAnim = va;
             va.setDuration(260);
             va.setInterpolator(new OvershootInterpolator(1.15f));
             va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
@@ -383,7 +386,7 @@ public class AssistiveTouchService extends Service {
             panel.addView(buildMenuRow(
                     menuItem("제어 센터", GlyphView.SLIDERS, new Runnable() { @Override public void run() { sendLauncherAction(ACTION_CONTROL_CENTER); } }),
                     menuItem("잠금화면", GlyphView.LOCK, new Runnable() { @Override public void run() { doLock(); } }),
-                    menuItem("알림", GlyphView.MOON, new Runnable() { @Override public void run() { doGlobal(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS, "notifications"); } })));
+                    menuItem("알림", GlyphView.BELL, new Runnable() { @Override public void run() { doGlobal(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS, "notifications"); } })));
             panel.addView(buildMenuRow(
                     menuItem("스포트라이트", GlyphView.SEARCH, new Runnable() { @Override public void run() { sendLauncherAction(ACTION_SPOTLIGHT); } }),
                     menuItem("앱 보관함", GlyphView.LIBRARY, new Runnable() { @Override public void run() { sendLauncherAction(ACTION_LIBRARY); } }),
@@ -521,6 +524,8 @@ public class AssistiveTouchService extends Service {
         super.onDestroy();
         running = false;
         foregroundStarted = false;
+        try { if (snapAnim != null) snapAnim.cancel(); } catch (Throwable ignored) { }
+        snapAnim = null;
         handler.removeCallbacks(dimRunnable);
         hideMenu();
         try { if (button != null && wm != null) wm.removeView(button); } catch (Throwable ignored) { }

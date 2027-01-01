@@ -102,6 +102,16 @@ public final class ControlCenterOverlay extends FrameLayout {
 
     private int dp(float v) { return Ui.dp(host, v); }
 
+    /** Height of the system navigation bar (fallback when the window inset has not landed yet). */
+    private int navBarHeightPx() {
+        try {
+            android.content.res.Resources res = host.getResources();
+            int id = res.getIdentifier("navigation_bar_height", "dimen", "android");
+            if (id > 0) return res.getDimensionPixelSize(id);
+        } catch (Throwable ignored) { }
+        return 0;
+    }
+
     private void build() {
         View dim = new View(host);
         dim.setBackgroundColor(0xB8000000);
@@ -115,10 +125,16 @@ public final class ControlCenterOverlay extends FrameLayout {
         scrollView = sv;
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // v1.1.4: the last card (잠금화면 서비스 끄기) used to sit right on top of Samsung's 3-button
+        // navigation bar. The ScrollView itself now carries the navigation-bar inset as bottom
+        // padding (+28dp breathing room) with clipToPadding=false, so the content can scroll all
+        // the way up above the nav bar.
+        int navInset = Math.max(host.insetBottom(), navBarHeightPx());
         sv.setClipToPadding(false);
+        sv.setPadding(0, 0, 0, navInset + dp(28));
         LinearLayout col = new LinearLayout(host);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(14), host.insetTop() + dp(10), dp(14), host.insetBottom() + dp(24));
+        col.setPadding(dp(14), host.insetTop() + dp(10), dp(14), dp(8));
 
         // ---- header ----
         LinearLayout header = new LinearLayout(host);
@@ -505,16 +521,27 @@ public final class ControlCenterOverlay extends FrameLayout {
         final LinearLayout tile = new LinearLayout(host);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(3), dp(2), dp(3), dp(2));
         tile.setBackground(Ui.ripple(Ui.roundRect(0xCC2C2C2E, Math.max(1, dp(0.5f)), Ui.HAIRLINE, Ui.dpf(host, 22f)), 0x33FFFFFF));
         final GlyphView gv = new GlyphView(host, glyph, 0xFFFFFFFF, 21f);
-        tile.addView(gv, new LinearLayout.LayoutParams(dp(21), dp(21)));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(21), dp(21));
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        tile.addView(gv, glp);
+        // v1.1.4: title + caption were drifting/clipping to the left edge inside the tile.
+        // Both now span the full tile width, are centred, single/multi-line with ellipsis.
         TextView t = Ui.text(host, title, 10.5f, 0xE6FFFFFF, Ui.TF_MED);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(5);
         tile.addView(t, lp);
         final TextView s = Ui.text(host, status, 9f, 0x8CFFFFFF, Ui.TF_REG);
-        s.setMaxLines(1);
-        tile.addView(s);
+        s.setGravity(Gravity.CENTER_HORIZONTAL);
+        s.setMaxLines(2);
+        s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        tile.addView(s, slp);
         if (rotateState) rotateTileGlyph = gv;
         if (glyph == GlyphView.MOON) dndTileGlyph = gv;
         tile.setTag(s);
@@ -559,7 +586,7 @@ public final class ControlCenterOverlay extends FrameLayout {
         row.addView(navButton(GlyphView.CHEVRON_LEFT, "뒤로", AccessibilityService.GLOBAL_ACTION_BACK), weightedGap(dp(8)));
         row.addView(navButton(GlyphView.HOME, "홈", AccessibilityService.GLOBAL_ACTION_HOME), weightedGap(dp(8)));
         row.addView(navButton(GlyphView.APPS, "최근 앱", AccessibilityService.GLOBAL_ACTION_RECENTS), weightedGap(dp(8)));
-        row.addView(navButton(GlyphView.MOON, "알림", AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS), weightedGap(dp(8)));
+        row.addView(navButton(GlyphView.BELL, "알림", AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS), weightedGap(dp(8)));
         row.addView(navButton(GlyphView.LOCK, "잠금", 99), new LinearLayout.LayoutParams(0, dp(56), 1f));
         card.addView(row, new LinearLayout.LayoutParams(-1, dp(56)));
         return card;
@@ -868,7 +895,7 @@ public final class ControlCenterOverlay extends FrameLayout {
         } catch (Throwable ignored) { }
     }
 
-    private void close() {
+    public void close() {
         if (closing) return;
         closing = true;
         try { host.animateHomeBlur(0f, 220); } catch (Throwable ignored) { }
@@ -879,7 +906,11 @@ public final class ControlCenterOverlay extends FrameLayout {
             }
         } catch (Throwable ignored) { }
         host.postDelayed(new Runnable() {
-            @Override public void run() { host.closeOverlay(ControlCenterOverlay.this); }
+            @Override public void run() {
+                host.closeOverlay(ControlCenterOverlay.this);
+                // v1.1.4: when no other overlay is open, make sure the home blur is fully gone.
+                host.clearHomeBlurIfNoOverlays();
+            }
         }, 150);
     }
 }

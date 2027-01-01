@@ -46,7 +46,7 @@ public final class QuickMenu {
         dim.setAlpha(0f);
         ov.addView(dim, new FrameLayout.LayoutParams(-1, -1));
         dim.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { host.closeOverlay(ov); }
+            @Override public void onClick(View v) { closeMenu(host, ov); }
         });
 
         final GlassView panel = new GlassView(host);
@@ -111,7 +111,7 @@ public final class QuickMenu {
                 row.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         Ui.haptic(v, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
-                        host.closeOverlay(ov);
+                        closeMenu(host, ov);
                         if (item.action != null) host.post(item.action);
                     }
                 });
@@ -138,7 +138,7 @@ public final class QuickMenu {
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Ui.haptic(v, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
-                host.closeOverlay(ov);
+                closeMenu(host, ov);
             }
         });
         col.addView(cancel, new LinearLayout.LayoutParams(-1, Ui.dp(host, 40f)));
@@ -155,10 +155,17 @@ public final class QuickMenu {
 
         // Place after the first measure: centred under/above the pressed icon, clamped on screen.
         final Runnable place = new Runnable() {
+            private int tries = 0;
             @Override public void run() {
                 try {
+                    // v1.1.4: stop retrying when the menu was dismissed before it ever got measured
+                    // (the old code re-posted every 16ms forever → tiny leak/loop).
+                    if (panel.getParent() == null || !panel.isAttachedToWindow()) return;
                     int pw = panel.getWidth(), ph = panel.getHeight();
-                    if (pw <= 0 || ph <= 0) { panel.postDelayed(this, 16); return; }
+                    if (pw <= 0 || ph <= 0) {
+                        if (++tries <= 40) panel.postDelayed(this, 16);
+                        return;
+                    }
                     int screenW = host.getResources().getDisplayMetrics().widthPixels;
                     int screenH = host.getResources().getDisplayMetrics().heightPixels;
                     int margin = Ui.dp(host, 10f);
@@ -195,5 +202,11 @@ public final class QuickMenu {
         };
         panel.post(place);
         return ov;
+    }
+
+    /** Closes the quick menu overlay and releases the home blur if nothing else is open. */
+    private static void closeMenu(MainActivity host, View ov) {
+        host.closeOverlay(ov);
+        host.clearHomeBlurIfNoOverlays();
     }
 }

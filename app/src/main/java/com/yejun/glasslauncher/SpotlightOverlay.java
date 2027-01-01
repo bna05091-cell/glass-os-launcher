@@ -116,11 +116,19 @@ public final class SpotlightOverlay extends FrameLayout {
         }, 140);
     }
 
-    private void close() {
-        InputMethodManager imm = (InputMethodManager) host.getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+    /** v1.1.4: hides the soft keyboard (safe to call from close(), closeThenLaunch() or BACK). */
+    public void hideKeyboard() {
+        try {
+            InputMethodManager imm = (InputMethodManager) host.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null && input != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+        } catch (Throwable ignored) { }
+    }
+
+    public void close() {
+        hideKeyboard();
         host.animateHomeBlur(0f, 220);
         host.closeOverlay(this);
+        host.clearHomeBlurIfNoOverlays();
     }
 
     private void rebuild(String query) {
@@ -201,10 +209,10 @@ public final class SpotlightOverlay extends FrameLayout {
     }
 
     private void closeThenLaunch(AppEntry app) {
-        InputMethodManager imm = (InputMethodManager) host.getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+        hideKeyboard();
         host.animateHomeBlur(0f, 200);
         host.closeOverlay(this);
+        host.clearHomeBlurIfNoOverlays();
         host.postDelayed(new Runnable() {
             @Override public void run() { }
         }, 0);

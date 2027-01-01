@@ -53,6 +53,7 @@ public final class GlyphView extends View {
     public static final int TRASH = 41;
     public static final int EYE_OFF = 42;
     public static final int INFO = 43;
+    public static final int BELL = 44;
 
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -475,6 +476,22 @@ public final class GlyphView extends View {
                 c.drawCircle(12f, 12f, 8.6f, stroke);
                 c.drawCircle(12f, 8.1f, 1.25f, fill);
                 c.drawLine(12f, 11.2f, 12f, 16.8f, stroke);
+                break;
+            case BELL:
+                // Notification bell: domed body + flared rim + clapper (was wrongly a crescent moon).
+                path.reset();
+                path.moveTo(5.4f, 17.4f);
+                path.lineTo(7.3f, 15.5f);
+                path.lineTo(7.3f, 11.4f);
+                path.cubicTo(7.3f, 8.3f, 9.4f, 6.2f, 12f, 6.2f);
+                path.cubicTo(14.6f, 6.2f, 16.7f, 8.3f, 16.7f, 11.4f);
+                path.lineTo(16.7f, 15.5f);
+                path.lineTo(18.6f, 17.4f);
+                path.close();
+                c.drawPath(path, stroke);
+                c.drawLine(12f, 6.2f, 12f, 3.6f, stroke);
+                rect.set(10.3f, 15.8f, 13.7f, 19.2f);
+                c.drawArc(rect, 0f, 180f, false, stroke);
                 break;
             default:
                 c.drawCircle(12f, 12f, 6f, stroke);
