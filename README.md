@@ -1,16 +1,23 @@
-# GlassOS 런처 (GlassOS Launcher) v1.1.0
+# GlassOS 런처 (GlassOS Launcher) v1.1.1
 
 아이폰(iOS 18 / iOS 26 **리퀴드 글래스**) 스타일의 안드로이드 커스텀 홈 런처.
 Today View · 홈(유리 폴더) · 앱 보관함 3단 구조, 실제 알림 배지, AssistiveTouch, 업그레이드된 제어 센터,
 전원 버튼 잠금화면, 커스텀 UI 편집기까지 들어간 100% 오프라인 런처입니다.
 
 ## ⬇️ 다운로드
-- **APK (v1.1.0)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.0/GlassOS-Launcher-v1.1.0.apk
-- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.0
+- **APK (v1.1.1)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.1/GlassOS-Launcher-v1.1.1.apk
+- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.1
 - **패키지명**: `com.yejun.glasslauncher`
-- **버전**: `versionCode 2` / `versionName 1.1.0`
+- **버전**: `versionCode 3` / `versionName 1.1.1`
 - **최소 사양**: Android 7.0 (API 24) 이상 · `compileSdk / targetSdk 34`
-- **서명**: v1.0.0과 동일한 debug 키(v2 서명) → 덮어쓰기 업데이트 가능
+- **서명**: v1.0.0/v1.1.0과 동일한 debug 키(`SHA-256 c4f880be…f543`) · **v1(JAR) + v2 + v3 서명 모두 포함** → 덮어쓰기 업데이트 가능
+
+## 🆕 v1.1.1 변경
+
+| 영역 | 내용 |
+|---|---|
+| 인증서 오류 수정 | v1.1.0까지 빠져 있던 **v1(JAR) 서명 + v3 서명**을 켜서 v1+v2+v3 3중 서명으로 빌드 (`META-INF/MANIFEST.MF`·`CERT.SF`·`CERT.RSA` 포함). 일부 삼성/설치기에서 뜨던 “인증서를 찾을 수 없습니다” 오류 해결 |
+| 기본 홈 앱 원터치 팝업 | Android 10+(API 29+)에서 **`RoleManager.ROLE_HOME` 시스템 팝업**(“기본 홈 앱으로 설정하시겠습니까?”)을 바로 띄움. API < 29·실패 시 기존 `ACTION_HOME_SETTINGS`로 폴백. **첫 실행 환영 창 · 권한 체크리스트 · 편집기 · 제어 센터**의 홈 설정 버튼에 연결 |
 
 ## 📱 v1.1.0 핵심
 

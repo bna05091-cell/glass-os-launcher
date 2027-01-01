@@ -1,38 +1,23 @@
-# GlassOS 런처 v1.1.0 — 릴리스 노트
+# GlassOS 런처 v1.1.1 — 릴리스 노트
 
-`com.yejun.glasslauncher` · `versionCode 2` · `versionName 1.1.0` · minSdk 24 / targetSdk 34
-v1.0.0과 동일한 debug 서명 키 → 덮어쓰기 업데이트 가능. 앱 배치·폴더·설정은 그대로 보존됩니다.
+`com.yejun.glasslauncher` · `versionCode 3` · `versionName 1.1.1` · minSdk 24 / targetSdk 34
+v1.0.0·v1.1.0과 동일한 debug 서명 키(`SHA-256 c4f880be5b660664a88118cf07ebcfe14e5c0ab27921579db140e0041aa2f543`) → 덮어쓰기 업데이트 가능. 앱 배치·폴더·설정은 그대로 보존됩니다.
 
-## 🛠 실기기 피드백 전면 수정
-- **다이나믹 아일랜드 겹침 제거**: 절대 배치 → 홈 콘텐츠 인플로우(상태바 아래)로 이동, 상단 버튼은 좌우 원형 아이콘 버튼.
-- **시계 디자인**: 굵은 `오후 3:00` → 날짜 작게 + 얇은 숫자 `3:00`(+작은 오전/오후). 잠금화면은 iOS 26 길쭉한 반투명 글래스 숫자.
-- **홈 화면 여백**: 큰 위젯 4개는 Today View로 이동. 홈 첫 화면은 상단 2칸 정사각 위젯 + 4열 아이콘 그리드 + 아담한 가운데 `검색` 캡슐(88×30dp) + 32dp 라운드 유리 독(92dp).
-- **앱 로딩 멈춤**: 첫 프레임부터 PackageManager를 동기 스캔해 아이콘·독이 즉시 표시. 실패 시 이유를 화면에 표시하고, 백그라운드 재스캔은 패키지 변경 시에만.
-- **하단 바 정렬**: 좌우 weight 1 대칭 셀로 가운데 검색 캡슐 정확히 중앙 정렬, 앱 보관함은 우측 소형 원형 버튼.
-- **유리(GlassView) 재질**: 0.5dp 헤어라인(`#26FFFFFF`), 딥 글래스 틴트(#1B~#29 수준), 과한 상단 흰 선 제거, 미세한 광택만.
-- **배경**: 1080×2400 무손실 PNG 월페이퍼 10종(실크 리본 파동·빛 번짐·그레인) 내장 + Android 13+ AGSL 실시간 오로라/리퀴드 글래스 셰이더.
+## 🔐 “인증서를 찾을 수 없습니다” 오류 수정
+- v1.1.0 APK는 **v2 서명만** 켜져 있었고 v1(JAR)·v3 서명이 빠져 있어 일부 삼성/설치기에서 `NO_CERTIFICATES` 오류가 났습니다.
+- 이번 빌드는 `signingConfigs.debug`에서 **`enableV1Signing`·`enableV2Signing`·`enableV3Signing` 모두 `true`**로 설정해 **v1 + v2 + v3 3중 서명**으로 빌드했습니다.
+- APK 안에 `META-INF/MANIFEST.MF` · `META-INF/CERT.SF` · `META-INF/CERT.RSA`가 실제로 포함됐고, `jarsigner -verify`와 `apksigner verify --min-sdk-version 23`에서 **v1=true, v2=true, v3=true**로 검증됐습니다.
+- 서명 인증서는 기존과 완전히 동일합니다: `CN=Android Debug`, `SHA-256 c4f880be5b660664a88118cf07ebcfe14e5c0ab27921579db140e0041aa2f543` (새 키를 만들지 않음).
+- 참고: `apksigner verify --verbose --print-certs`를 옵션 없이 실행하면 APK의 `minSdkVersion 24` 때문에 apksigner가 v2/v3가 있을 때 v1(JAR) 검증을 건너뛰어 `v1: false`로 표시합니다(APK에 v1 서명이 없다는 뜻이 아님). v1 포함 여부는 `--min-sdk-version 23`으로 확인할 수 있습니다.
 
-## 💥 크래시 전수 감사 · 근본 수정
-- **LockScreenService**: 이미 실행 중이면 `startForegroundService` 재호출 금지, `onStartCommand`마다 `startForeground` 재확인, 실패 시 조용히 `stopSelf` → Android 14의 5초 FGS 타임아웃 크래시(“가만히 있으면 튕김”) 제거.
-- **AssistiveTouchService**: 동일한 FGS 가드 + `BAD_TOKEN`/권한 실패 시 안전 종료.
-- **Android 14 `RECEIVER_NOT_EXPORTED`**: 배터리·패키지·화면 ON/OFF·잠금화면 배터리 리시버 전부 `Ui.safeRegisterReceiver`(API 33+ 플래그 + try-catch)로 통일. 스티키 배터리 조회도 동일.
-- **RenderEffect/AGSL**: 반지름 1~60px 클램프, `SDK_INT >= 31/33` 가드, 모든 셰이더 생성·적용 try-catch(실패 시 자동 폴백).
-- **앱 로딩/뷰 생성**: `applyAppsList`·`rebuildHome`·페이지 빌드·배지·아이콘 로드 전 구간 개별 try-catch 격리, 실패 시 안전 화면 + [다시 시도].
-- **CrashReporter**: `GlassApp`(Application)에서 미처리 예외 핸들러 설치 → `files/last_crash.txt`에 시간·기기·버전·스택 저장 → 다음 실행 시 다이얼로그 + [복사].
-- **타이머/null**: ticker·배터리·저장공간·아날로그 시계는 detach 시 정지되고 null/파괴 상태를 확인.
+## 🏠 기본 홈 앱 원터치 설정 (Android 10+)
+- 첫 실행 환영 창의 **[기본 홈 앱으로 설정]**, 권한 체크리스트의 **기본 홈 앱 [기본 홈 앱 설정]**, 편집기 **[기본 홈 앱 설정]**, 제어 센터 **기본 홈 앱** 타일이 모두 `MainActivity.requestDefaultHome()`을 호출합니다.
+- Android 10+(API 29+)에서는 `RoleManager.ROLE_HOME`의 **시스템 원터치 팝업**(“기본 홈 앱으로 설정하시겠습니까?”)을 `startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), REQ_HOME_ROLE)`로 바로 띄웁니다. (`isRoleAvailable` && `!isRoleHeld`일 때)
+- API < 29이거나 RoleManager를 쓸 수 없으면 기존 `Settings.ACTION_HOME_SETTINGS`(→ 기본 앱 설정)로 자동 폴백합니다.
+- 설정 완료(`RESULT_OK`) 시 “기본 홈 앱으로 설정했어요” 토스트를 보여주고 권한 체크리스트를 갱신합니다.
 
-## ✨ 신규 기능
-- 3단 페이지(Today View / 홈 / 앱 보관함) + 도트 인디케이터(오늘 위젯 아이콘 · 홈 도트 · 보관함 아이콘).
-- iOS 유리 폴더(2×2 미니 미리보기, 스프링 확대, 이름 수정, 꺼내기/넣기/해체, JSON 마이그레이션).
-- 실제 알림 배지(NotificationListenerService + BadgeStore, 1~99/99+, 폴더 합산).
-- 아이콘 스타일 4종(기본/다크/틴트/클리어) + 이름 숨김 시 아이콘 12% 확대.
-- AssistiveTouch + GlassAccessibilityService(전역 액션 전용, 내용 읽기 없음).
-- 제어 센터 업그레이드(연결 그룹·미디어 키·캡슐 슬라이더·4원형 퀵 버튼·시스템 내비).
-- Dynamic Island 충전 링/미디어 컨트롤/빠른 실행 확장.
-- 잠금화면 미니 위젯 3칸(날씨/배터리 링/시간·알람).
-- 흔들기 편집 모드(±2.0~2.5° 지글 + 회색 유리 `–` + [완료]).
-- 권한 체크리스트 13종(알림 접근·접근성·캘린더·카메라·Wi‑Fi·블루투스·방해금지 추가).
-- 월페이퍼 10종 + 편집기 썸네일 그리드.
-
-## ⚠️ 미검증 (정직하게)
-- 빌드 환경에 실기기가 없어 컴파일·JVM 457검사·APK 정적 검증(aapt2/apksigner, 서명 일치)까지만 확인했습니다. 실기기에서 AGSL 셰이더/블러 성능, 알림 접근·접근성 서비스 권한 흐름, AssistiveTouch 오버레이, 캘린더 권한은 사용자 기기에서 최종 확인이 필요합니다.
+## 🧪 검증
+- JVM 로직 테스트 457/457 통과.
+- `aapt2 dump badging`: `versionCode='3' versionName='1.1.1'`, `minSdk 24`, `targetSdk 34`, 런처 권한 구성 기존과 동일.
+- `zipalign -c 4`: 정렬 정상.
+- 빌드 환경에 실기기가 없어 **시스템 기본 홈 팝업이 실제 삼성 기기에서 뜨는 모습은 실기기 확인이 필요**합니다. 코드는 API 29+ 가드 + try-catch + 설정 화면 폴백으로 감쌌습니다.

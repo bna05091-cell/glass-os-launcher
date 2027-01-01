@@ -259,7 +259,7 @@ public final class ControlCenterOverlay extends FrameLayout {
         }, false), weightedGap(dp(10)));
         small.addView(smallTile(GlyphView.HOME, "기본 홈 앱", "홈 앱 선택", new Runnable() {
             @Override public void run() {
-                host.openIntentChain(new Intent[]{new Intent(Settings.ACTION_HOME_SETTINGS)});
+                host.requestDefaultHome();
             }
         }, false), weightedGap(dp(10)));
         small.addView(smallTile(GlyphView.SETTINGS, "설정", "열기", new Runnable() {

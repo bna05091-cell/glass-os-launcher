@@ -542,6 +542,18 @@ public final class EditSheetView extends FrameLayout {
         });
         Ui.pressable(perm, 0.96f);
         col.addView(perm, plp);
+
+        TextView home = Ui.text(host, "기본 홈 앱 설정", 12.5f, 0xFFFFFFFF, Ui.TF_MED);
+        home.setGravity(Gravity.CENTER);
+        home.setPadding(dp(12), dp(10), dp(12), dp(10));
+        home.setBackground(Ui.ripple(Ui.roundRect(0x26FFFFFF, Math.max(1, dp(0.5f)), Ui.HAIRLINE, Ui.dpf(host, 18f)), 0x33FFFFFF));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+        hlp.topMargin = dp(8);
+        home.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { host.requestDefaultHome(); }
+        });
+        Ui.pressable(home, 0.96f);
+        col.addView(home, hlp);
     }
 
     // ---------------------------------------------------------------- controls

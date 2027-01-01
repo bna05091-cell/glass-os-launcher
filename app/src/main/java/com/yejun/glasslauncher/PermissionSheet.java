@@ -115,8 +115,11 @@ public final class PermissionSheet extends FrameLayout {
         } catch (Throwable ignored) { }
         addCard("기본 홈 앱", homeGranted,
                 "전원을 켜거나 홈 버튼을 눌렀을 때 GlassOS 런처가 바로 뜨게 해요.",
-                "설정 → 애플리케이션 → 기본 앱 선택 → 홈 앱 → GlassOS 런처",
-                new Intent[]{new Intent(Settings.ACTION_HOME_SETTINGS), new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)}, null);
+                "설정 → 애플리케이션 → 기본 앱 선택 → 홈 앱 → GlassOS 런처 (Android 10+는 원터치 팝업)",
+                new Intent[]{new Intent(Settings.ACTION_HOME_SETTINGS), new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)},
+                new Runnable() {
+                    @Override public void run() { host.requestDefaultHome(); }
+                }, "기본 홈 앱 설정");
 
         // 2. Draw over other apps (lock screen + AssistiveTouch)
         boolean overlay = false;
@@ -283,6 +286,10 @@ public final class PermissionSheet extends FrameLayout {
     }
 
     private void addCard(final String title, boolean granted, String reason, String path, final Intent[] intents, final Runnable extraRequest) {
+        addCard(title, granted, reason, path, intents, extraRequest, null);
+    }
+
+    private void addCard(final String title, boolean granted, String reason, String path, final Intent[] intents, final Runnable extraRequest, String actionLabel) {
         totalCount++;
         if (granted) grantedCount++;
         int accent = ThemePresets.accent(host.shownConfig().accent);
@@ -325,7 +332,7 @@ public final class PermissionSheet extends FrameLayout {
         actions.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
         alp.topMargin = Ui.dp(host, 9f);
-        TextView go = Ui.text(host, granted ? "설정 열기" : "바로 이동", 12.5f, 0xFFFFFFFF, Ui.TF_BOLD);
+        TextView go = Ui.text(host, granted ? "설정 열기" : (actionLabel != null ? actionLabel : "바로 이동"), 12.5f, 0xFFFFFFFF, Ui.TF_BOLD);
         go.setGravity(Gravity.CENTER);
         go.setPadding(Ui.dp(host, 16f), Ui.dp(host, 8f), Ui.dp(host, 16f), Ui.dp(host, 8f));
         go.setBackground(Ui.ripple(Ui.roundRect(granted ? 0x33FFFFFF : accent, Math.max(1, Ui.dp(host, 0.5f)), granted ? Ui.HAIRLINE : 0, Ui.dpf(host, 20f)), 0x33FFFFFF));

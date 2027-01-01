@@ -3,6 +3,7 @@ package com.yejun.glasslauncher;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.role.RoleManager;
 import android.app.DatePickerDialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -62,6 +63,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_PHOTO = 1001;
     private static final int REQ_PERM = 1002;
+    private static final int REQ_HOME_ROLE = 1003;
 
     // ---- state ----
     private LauncherStore store;
@@ -1750,6 +1752,16 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         try {
+            if (requestCode == REQ_HOME_ROLE) {
+                try {
+                    if (!overlayStack.isEmpty()) {
+                        View top = overlayStack.get(overlayStack.size() - 1);
+                        if (top instanceof PermissionSheet) ((PermissionSheet) top).refresh();
+                    }
+                } catch (Throwable ignored) { }
+                if (resultCode == RESULT_OK) showToast("기본 홈 앱으로 설정했어요");
+                return;
+            }
             if (requestCode == REQ_PHOTO && resultCode == RESULT_OK && data != null && data.getData() != null) {
                 Uri uri = data.getData();
                 try {
@@ -2410,6 +2422,25 @@ public class MainActivity extends Activity {
 
     // =================================================================== permissions & lock service
 
+    /**
+     * Android 10+ (API 29+) one-tap "기본 홈 앱으로 설정하시겠습니까?" system dialog via
+     * {@link RoleManager#ROLE_HOME}. Falls back to the Home settings screen below API 29 or on failure.
+     */
+    public void requestDefaultHome() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                RoleManager rm = getSystemService(RoleManager.class);
+                if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                    startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), REQ_HOME_ROLE);
+                    return;
+                }
+            } catch (Throwable t) {
+                CrashReporter.record(this, "requestDefaultHome", t);
+            }
+        }
+        openIntentChain(new Intent[]{new Intent(Settings.ACTION_HOME_SETTINGS), new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)});
+    }
+
     public void openIntentChain(Intent... intents) {
         if (intents != null) {
             for (Intent i : intents) {
@@ -2525,10 +2556,14 @@ public class MainActivity extends Activity {
             row.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
             rlp.topMargin = Ui.dp(this, 8f);
+            final FrameLayout welcomeOv = ov;
             TextView homeBtn = pillButton("기본 홈 앱으로 설정", false);
             homeBtn.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    openIntentChain(new Intent[]{new Intent(Settings.ACTION_HOME_SETTINGS)});
+                    closeWelcome(welcomeOv);
+                    postDelayed(new Runnable() {
+                        @Override public void run() { requestDefaultHome(); }
+                    }, 200);
                 }
             });
             LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(0, -2, 1f);
