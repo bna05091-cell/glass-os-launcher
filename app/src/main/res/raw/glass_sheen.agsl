@@ -2,17 +2,21 @@ uniform float2 resolution;
 uniform float radius;
 uniform float time;
 
-// Additive specular sheen drawn with Paint.setShader(RuntimeShader) on top of glass content.
+// Additive specular sheen drawn with Paint.setShader(RuntimeShader) on top of the glass surface
+// (BEFORE any content child, so it can never cover icons or text).
+// IMPORTANT: Android AGSL / RuntimeShader output must be PREMULTIPLIED alpha. Returning
+// half3(1.0) with a small alpha makes Skia add pure white to the destination and covers the
+// whole card in an opaque #FFFFFF box. So the white light is premultiplied: rgb = a.
 // No content sampler here: only the light that catches the curved glass edge.
 half4 main(float2 p) {
     float2 res = max(resolution, float2(1.0, 1.0));
-    float2 uv = p / res;
+    float2 uv = clamp(p / res, 0.0, 1.0);
     float2 c = uv - 0.5;
     float edge = min(min(p.x, res.x - p.x), min(p.y, res.y - p.y));
     float rim = (1.0 - smoothstep(0.0, 2.5, edge)) * 0.085;
     float sweep = smoothstep(0.62, 0.0, uv.y + uv.x * 0.30) * 0.032;
     float focal = pow(max(0.0, 1.0 - length(c * float2(1.0, 1.9))), 3.0) * 0.022;
     float drift = 0.006 * sin(time * 0.5 + uv.y * 2.5 + uv.x * 1.7);
-    float a = max(0.0, rim + sweep + focal + drift);
-    return half4(half3(1.0, 1.0, 1.0), half(a));
+    float a = clamp(rim + sweep + focal + drift, 0.0, 0.18);
+    return half4(half3(a), half(a));
 }

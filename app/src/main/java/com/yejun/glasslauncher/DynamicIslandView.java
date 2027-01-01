@@ -2,11 +2,15 @@ package com.yejun.glasslauncher;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.animation.OvershootInterpolator;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -30,6 +34,24 @@ public final class DynamicIslandView extends FrameLayout {
     private final RingView chargeRing;
     private final TextView chargeText;
     private final TextView chargeSub;
+
+    // compact now-playing row
+    private LinearLayout mediaRow;
+    private ImageView mediaArt;
+    private TextView mediaArtFallback;
+    private TextView mediaTitle;
+    private final View[] waveBars = new View[4];
+    private boolean mediaPlaying = false;
+    private boolean mediaWaveOn = false;
+    private int waveTick = 0;
+    private final Handler waveHandler = new Handler(Looper.getMainLooper());
+    private final Runnable waveRun;
+
+    // expanded panel now-playing refs
+    private TextView expMediaTitle, expMediaArtist;
+    private ImageView expMediaArt;
+    private TextView expMediaArtFallback;
+    private GlyphView expMediaPlayGlyph;
 
     private boolean charging = false;
     private int pct = 100;
@@ -86,6 +108,45 @@ public final class DynamicIslandView extends FrameLayout {
         addView(chargeRow, new LayoutParams(-1, -1));
         chargeRow.setTag("chargeRow");
 
+        // ---- now-playing compact row (thumbnail + animated colour waveform + title) ----
+        mediaRow = new LinearLayout(host);
+        mediaRow.setOrientation(LinearLayout.HORIZONTAL);
+        mediaRow.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout artWrap = new FrameLayout(host);
+        artWrap.setBackground(Ui.roundRect(0x2EFFFFFF, 0, 0, Ui.dpf(host, 6f)));
+        artWrap.setClipToOutline(true);
+        mediaArt = new ImageView(host);
+        mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        artWrap.addView(mediaArt, new LayoutParams(-1, -1));
+        mediaArtFallback = Ui.text(host, "♪", 11f, 0xE6FFFFFF, Ui.TF_BOLD);
+        mediaArtFallback.setGravity(Gravity.CENTER);
+        artWrap.addView(mediaArtFallback, new LayoutParams(-1, -1));
+        mediaRow.addView(artWrap, new LinearLayout.LayoutParams(Ui.dp(host, 22f), Ui.dp(host, 22f)));
+
+        LinearLayout wave = new LinearLayout(host);
+        wave.setOrientation(LinearLayout.HORIZONTAL);
+        wave.setGravity(Gravity.CENTER_VERTICAL);
+        wave.setPadding(Ui.dp(host, 5f), 0, Ui.dp(host, 5f), 0);
+        int mAccent = ThemePresets.accent(host.shownConfig() != null ? host.shownConfig().accent : 0);
+        for (int i = 0; i < waveBars.length; i++) {
+            View bar = new View(host);
+            bar.setBackground(Ui.roundRect(mAccent, 0, 0, Ui.dpf(host, 1.5f)));
+            LinearLayout.LayoutParams wblp = new LinearLayout.LayoutParams(Ui.dp(host, 3f), Ui.dp(host, 5f));
+            wblp.leftMargin = i == 0 ? 0 : Ui.dp(host, 2f);
+            wave.addView(bar, wblp);
+            waveBars[i] = bar;
+        }
+        mediaRow.addView(wave, new LinearLayout.LayoutParams(-2, -1));
+        mediaTitle = Ui.text(host, "", 11.5f, 0xFFFFFFFF, Ui.TF_MED);
+        mediaTitle.setSingleLine(true);
+        mediaTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams mtlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        mtlp.leftMargin = Ui.dp(host, 3f);
+        mediaRow.addView(mediaTitle, mtlp);
+        mediaRow.setVisibility(View.GONE);
+        addView(mediaRow, new LayoutParams(-1, -1));
+        mediaRow.setTag("mediaRow");
+
         setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Ui.haptic(v, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
@@ -93,6 +154,24 @@ public final class DynamicIslandView extends FrameLayout {
             }
         });
         Ui.pressable(this, 0.95f);
+        waveRun = new Runnable() {
+            @Override public void run() {
+                if (!mediaWaveOn) return;
+                waveTick++;
+                for (int i = 0; i < waveBars.length; i++) {
+                    View v = waveBars[i];
+                    if (v == null) continue;
+                    try {
+                        float phase = waveTick * 0.85f + i * 1.35f;
+                        float hDp = mediaPlaying ? (5f + 11f * Math.abs((float) Math.sin(phase))) : 4f;
+                        ViewGroup.LayoutParams lp = v.getLayoutParams();
+                        lp.height = Ui.dp(host, hDp);
+                        v.setLayoutParams(lp);
+                    } catch (Throwable ignored) { }
+                }
+                waveHandler.postDelayed(this, 90);
+            }
+        };
         update();
     }
 
@@ -100,6 +179,84 @@ public final class DynamicIslandView extends FrameLayout {
         try {
             Calendar c = Calendar.getInstance();
             dateText.setText((c.get(Calendar.MONTH) + 1) + "월 " + c.get(Calendar.DAY_OF_MONTH) + "일");
+        } catch (Throwable ignored) { }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        stopWave();
+        super.onDetachedFromWindow();
+    }
+
+    /** Polls the active media session and updates the compact row + expanded panel. */
+    public void updateMediaState() {
+        try {
+            MediaMonitor.Snapshot s = MediaMonitor.current(host);
+            boolean has = s != null && s.hasText();
+            if (has) {
+                mediaTitle.setText(s.title);
+                mediaPlaying = s.playing;
+                if (mediaArt != null) {
+                    if (s.art != null) {
+                        mediaArt.setImageBitmap(s.art);
+                        mediaArt.setVisibility(View.VISIBLE);
+                        if (mediaArtFallback != null) mediaArtFallback.setVisibility(View.GONE);
+                    } else {
+                        mediaArt.setImageDrawable(null);
+                        mediaArt.setVisibility(View.GONE);
+                        if (mediaArtFallback != null) mediaArtFallback.setVisibility(View.VISIBLE);
+                    }
+                }
+            } else {
+                mediaTitle.setText("");
+                mediaPlaying = false;
+            }
+            applyIslandMode();
+            refreshExpandedMedia(s);
+        } catch (Throwable ignored) { }
+    }
+
+    private void applyIslandMode() {
+        try {
+            View chargeRow = findViewWithTag("chargeRow");
+            boolean hasMedia = mediaTitle != null && mediaTitle.getText() != null && mediaTitle.getText().length() > 0;
+            boolean showMedia = hasMedia && !charging;
+            if (mediaRow != null) mediaRow.setVisibility(showMedia ? View.VISIBLE : View.GONE);
+            if (chargeRow != null) chargeRow.setVisibility(charging ? View.VISIBLE : View.GONE);
+            if (compactRow != null) compactRow.setVisibility(!charging && !showMedia ? View.VISIBLE : View.GONE);
+            if (showMedia) startWave(); else stopWave();
+        } catch (Throwable ignored) { }
+    }
+
+    private void startWave() {
+        if (mediaWaveOn) return;
+        mediaWaveOn = true;
+        waveHandler.post(waveRun);
+    }
+
+    private void stopWave() {
+        mediaWaveOn = false;
+        try { waveHandler.removeCallbacks(waveRun); } catch (Throwable ignored) { }
+    }
+
+    private void refreshExpandedMedia(MediaMonitor.Snapshot s) {
+        try {
+            if (expMediaTitle == null || !expMediaTitle.isAttachedToWindow()) return;
+            boolean has = s != null && s.hasText();
+            expMediaTitle.setText(has ? s.title : "재생 중인 음악 없음");
+            expMediaArtist.setText(has ? (s.artist.isEmpty() ? "미디어 세션 연결됨" : s.artist) : "음악 앱에서 재생을 시작해 보세요");
+            if (expMediaPlayGlyph != null) expMediaPlayGlyph.setGlyph(has && s.playing ? GlyphView.PAUSE : GlyphView.PLAY);
+            if (expMediaArt != null) {
+                if (has && s.art != null) {
+                    expMediaArt.setImageBitmap(s.art);
+                    expMediaArt.setVisibility(View.VISIBLE);
+                    if (expMediaArtFallback != null) expMediaArtFallback.setVisibility(View.GONE);
+                } else {
+                    expMediaArt.setImageDrawable(null);
+                    expMediaArt.setVisibility(View.GONE);
+                    if (expMediaArtFallback != null) expMediaArtFallback.setVisibility(View.VISIBLE);
+                }
+            }
         } catch (Throwable ignored) { }
     }
 
@@ -119,7 +276,7 @@ public final class DynamicIslandView extends FrameLayout {
             }
             View chargeRow = findViewWithTag("chargeRow");
             if (chargeRow != null) chargeRow.setVisibility(this.charging ? View.VISIBLE : View.GONE);
-            compactRow.setVisibility(this.charging ? View.GONE : View.VISIBLE);
+            applyIslandMode();
         } catch (Throwable ignored) { }
     }
 
@@ -165,22 +322,71 @@ public final class DynamicIslandView extends FrameLayout {
             topRow.addView(texts, tlp);
             col.addView(topRow, new LinearLayout.LayoutParams(-1, -2));
 
-            // music control row (AudioManager media keys)
-            LinearLayout media = new LinearLayout(host);
-            media.setOrientation(LinearLayout.HORIZONTAL);
-            media.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, Ui.dp(host, 56f));
-            mlp.topMargin = Ui.dp(host, 12f);
-            media.addView(mediaBtn(GlyphView.PREVIOUS, new Runnable() {
-                @Override public void run() { sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS); }
-            }), new LinearLayout.LayoutParams(0, -1, 1f));
-            media.addView(mediaBtn(GlyphView.PLAY, new Runnable() {
-                @Override public void run() { sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); }
-            }), new LinearLayout.LayoutParams(0, -1, 1f));
-            media.addView(mediaBtn(GlyphView.NEXT, new Runnable() {
-                @Override public void run() { sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_NEXT); }
-            }), new LinearLayout.LayoutParams(0, -1, 1f));
-            col.addView(media, mlp);
+            // now-playing card: album art + title/artist + real media session controls
+            LinearLayout mediaCard = new LinearLayout(host);
+            mediaCard.setOrientation(LinearLayout.VERTICAL);
+            mediaCard.setBackground(Ui.roundRect(0x1FFFFFFF, Math.max(1, Ui.dp(host, 0.5f)), UIKit_Hairline(), Ui.dpf(host, 18f)));
+            mediaCard.setPadding(Ui.dp(host, 12f), Ui.dp(host, 10f), Ui.dp(host, 12f), Ui.dp(host, 10f));
+            LinearLayout mTop = new LinearLayout(host);
+            mTop.setOrientation(LinearLayout.HORIZONTAL);
+            mTop.setGravity(Gravity.CENTER_VERTICAL);
+            FrameLayout expArtWrap = new FrameLayout(host);
+            expArtWrap.setBackground(Ui.roundRect(0x2EFFFFFF, 0, 0, Ui.dpf(host, 12f)));
+            expArtWrap.setClipToOutline(true);
+            expMediaArt = new ImageView(host);
+            expMediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            expArtWrap.addView(expMediaArt, new LayoutParams(-1, -1));
+            expMediaArtFallback = Ui.text(host, "♪", 20f, 0xE6FFFFFF, Ui.TF_BOLD);
+            expMediaArtFallback.setGravity(Gravity.CENTER);
+            expArtWrap.addView(expMediaArtFallback, new LayoutParams(-1, -1));
+            mTop.addView(expArtWrap, new LinearLayout.LayoutParams(Ui.dp(host, 46f), Ui.dp(host, 46f)));
+            LinearLayout mTexts = new LinearLayout(host);
+            mTexts.setOrientation(LinearLayout.VERTICAL);
+            expMediaTitle = Ui.text(host, "재생 중인 음악 없음", 13.5f, 0xFFFFFFFF, Ui.TF_MED);
+            expMediaTitle.setSingleLine(true);
+            expMediaTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            expMediaArtist = Ui.text(host, "음악 앱에서 재생을 시작해 보세요", 11f, 0x99FFFFFF, Ui.TF_REG);
+            expMediaArtist.setSingleLine(true);
+            expMediaArtist.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            mTexts.addView(expMediaTitle);
+            mTexts.addView(expMediaArtist);
+            LinearLayout.LayoutParams mtlp = new LinearLayout.LayoutParams(0, -2, 1f);
+            mtlp.leftMargin = Ui.dp(host, 10f);
+            mTop.addView(mTexts, mtlp);
+            mediaCard.addView(mTop, new LinearLayout.LayoutParams(-1, -2));
+
+            LinearLayout controls = new LinearLayout(host);
+            controls.setOrientation(LinearLayout.HORIZONTAL);
+            controls.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+            clp.topMargin = Ui.dp(host, 8f);
+            controls.addView(mediaBtn(GlyphView.PREVIOUS, new Runnable() {
+                @Override public void run() { MediaMonitor.control(host, 0); }
+            }), new LinearLayout.LayoutParams(Ui.dp(host, 40f), Ui.dp(host, 34f)));
+            FrameLayout playBtn = new FrameLayout(host);
+            playBtn.setBackground(Ui.ripple(Ui.oval(0x33FFFFFF, Math.max(1, Ui.dp(host, 0.5f)), UIKit_Hairline()), 0x33FFFFFF));
+            expMediaPlayGlyph = new GlyphView(host, GlyphView.PLAY, 0xFFFFFFFF, 19f);
+            playBtn.addView(expMediaPlayGlyph, new LayoutParams(Ui.dp(host, 19f), Ui.dp(host, 19f), Gravity.CENTER));
+            playBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    Ui.haptic(v, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    MediaMonitor.control(host, 1);
+                    refreshExpandedMedia(MediaMonitor.current(host));
+                }
+            });
+            Ui.pressable(playBtn, 0.9f);
+            LinearLayout.LayoutParams plpp = new LinearLayout.LayoutParams(Ui.dp(host, 40f), Ui.dp(host, 34f));
+            plpp.leftMargin = Ui.dp(host, 12f);
+            plpp.rightMargin = Ui.dp(host, 12f);
+            controls.addView(playBtn, plpp);
+            controls.addView(mediaBtn(GlyphView.NEXT, new Runnable() {
+                @Override public void run() { MediaMonitor.control(host, 2); }
+            }), new LinearLayout.LayoutParams(Ui.dp(host, 40f), Ui.dp(host, 34f)));
+            mediaCard.addView(controls, clp);
+            LinearLayout.LayoutParams mclp = new LinearLayout.LayoutParams(-1, -2);
+            mclp.topMargin = Ui.dp(host, 12f);
+            col.addView(mediaCard, mclp);
+            refreshExpandedMedia(MediaMonitor.current(host));
 
             // quick actions: search / control center / edit
             LinearLayout row = new LinearLayout(host);
@@ -238,9 +444,12 @@ public final class DynamicIslandView extends FrameLayout {
     private View mediaBtn(int glyph, final Runnable action) {
         FrameLayout holder = new FrameLayout(host);
         holder.setBackground(Ui.ripple(Ui.oval(0x22FFFFFF, Math.max(1, Ui.dp(host, 0.5f)), UIKit_Hairline()), 0x33FFFFFF));
-        holder.addView(new GlyphView(host, glyph, 0xFFFFFFFF, 18f), new LayoutParams(Ui.dp(host, 18f), Ui.dp(host, 18f), Gravity.CENTER));
+        holder.addView(new GlyphView(host, glyph, 0xFFFFFFFF, 16f), new LayoutParams(Ui.dp(host, 16f), Ui.dp(host, 16f), Gravity.CENTER));
         holder.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { action.run(); }
+            @Override public void onClick(View v) {
+                Ui.haptic(v, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                action.run();
+            }
         });
         Ui.pressable(holder, 0.9f);
         return holder;

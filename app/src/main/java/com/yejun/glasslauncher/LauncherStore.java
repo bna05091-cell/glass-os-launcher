@@ -17,6 +17,7 @@ public final class LauncherStore {
     private static final String KEY_UNDO = "undo_history";
     private static final String KEY_RECENT = "recent_apps";
     private static final String KEY_WELCOME = "welcome_done";
+    private static final String KEY_ONBOARD_DONE = "onboarding_done";
     private static final String KEY_LOCK_ENABLED = "lock_service_enabled";
     private static final String KEY_BANNER_DISMISSED = "perm_banner_dismissed";
     private static final String KEY_ASSISTIVE = "assistive_touch_enabled";
@@ -113,6 +114,10 @@ public final class LauncherStore {
     // ---- flags ----
     public boolean isWelcomeDone() { return sp.getBoolean(KEY_WELCOME, false); }
     public void setWelcomeDone(boolean v) { sp.edit().putBoolean(KEY_WELCOME, v).apply(); }
+
+    /** First-run onboarding finished (welcome closed or permission sheet completed). */
+    public boolean isOnboardingDone() { return sp.getBoolean(KEY_ONBOARD_DONE, false); }
+    public void setOnboardingDone(boolean v) { sp.edit().putBoolean(KEY_ONBOARD_DONE, v).apply(); }
 
     /** Lock screen on power-on is ON by default (사용자 지시: "선택 넣지 말고 무조건"). */
     public boolean isLockServiceEnabled() { return sp.getBoolean(KEY_LOCK_ENABLED, true); }

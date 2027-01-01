@@ -1,18 +1,31 @@
-# GlassOS 런처 (GlassOS Launcher) v1.1.1
+# GlassOS 런처 (GlassOS Launcher) v1.1.2
 
 아이폰(iOS 18 / iOS 26 **리퀴드 글래스**) 스타일의 안드로이드 커스텀 홈 런처.
 Today View · 홈(유리 폴더) · 앱 보관함 3단 구조, 실제 알림 배지, AssistiveTouch, 업그레이드된 제어 센터,
 전원 버튼 잠금화면, 커스텀 UI 편집기까지 들어간 100% 오프라인 런처입니다.
 
 ## ⬇️ 다운로드
-- **APK (v1.1.1)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.1/GlassOS-Launcher-v1.1.1.apk
-- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.1
+- **APK (v1.1.2)**: https://github.com/bna05091-cell/glass-os-launcher/releases/download/v1.1.2/GlassOS-Launcher-v1.1.2.apk
+- **Release 페이지**: https://github.com/bna05091-cell/glass-os-launcher/releases/tag/v1.1.2
 - **패키지명**: `com.yejun.glasslauncher`
-- **버전**: `versionCode 3` / `versionName 1.1.1`
+- **버전**: `versionCode 4` / `versionName 1.1.2`
 - **최소 사양**: Android 7.0 (API 24) 이상 · `compileSdk / targetSdk 34`
-- **서명**: v1.0.0/v1.1.0과 동일한 debug 키(`SHA-256 c4f880be…f543`) · **v1(JAR) + v2 + v3 서명 모두 포함** → 덮어쓰기 업데이트 가능
+- **서명**: 기존과 동일한 debug 키(`SHA-256 c4f880be…f543`) · **v1(JAR) + v2 + v3 서명 모두 포함** → 덮어쓰기 업데이트 가능
 
-## 🆕 v1.1.1 변경
+## 🆕 v1.1.2 변경 (핫픽스)
+
+| 영역 | 내용 |
+|---|---|
+| 🔴 흰 박스 렌더링 버그 | AGSL(`RuntimeShader`) 출력이 **premultiplied alpha** 규칙을 어겨 `GlassView` 전체가 `#FFFFFF` 불투명 박스로 덮이던 치명 버그 수정 — `glass_sheen.agsl`(rgb=a), `aurora_flow.agsl`(rgb×a), `liquid_glass.agsl`(rgb×alpha·과한 밝기/굴절 완화). `GlassView.dispatchDraw()`도 **슬라이스 → 유리 장식(틴트·광택·셰이더) → 아이콘/글씨** 순서로 수정해 셰이더가 절대 자식 위를 덮지 않음 |
+| 🔴 흰 화면·거대 흰 알약 | `BackdropView.onMeasure`가 `AT_MOST`에서 화면 전체 크기를 반환해 WRAP_CONTENT `GlassView`가 거대해지던 문제 수정(잠금화면 알약·오버레이 흰 화면의 원인). 테마·액티비티 배경을 `#0B0E17`로 명시하고 `windowSplashScreenBackground`까지 다크로 지정해 콜드 스타트 흰 번쩍임 제거 |
+| 🟠 권한 시트 | 허용한 항목은 **초록 체크 컴팩트 행**으로 접힘, 미허용 항목만 카드로 표시. **기본 홈 앱** 카드를 맨 위 대표 카드로 배치하고 `RoleManager.isRoleHeld` + `resolveActivity` 교차 판정. 우상단 **[완료]** 버튼 항상 표시, `onResume`·`onWindowFocusChanged`마다 즉시 재확인. 첫 실행 환영/배너는 한 번 닫으면 다시 뜨지 않음(뒤로가기로 닫아도 기록) |
+| 🟡 페이지 도트 | 13개 나열 → **최대 7개 iOS식 슬라이딩 도트**(현재 페이지 중심, 숨은 페이지 쪽 양 끝은 작아짐). Today/앱 보관함 아이콘과 고정 슬롯으로 겹침 방지 |
+| 🟡 제스처·앱 보관함 | 좌·중단 **아래로 스와이프 → 스포트라이트 검색**(Today View는 맨 위일 때), **우상단 영역 아래로 스와이프 또는 원형 버튼 탭 → 제어 센터**, 홈에서 위로 스와이프·하단 원형 버튼·도트 우측 아이콘 → **어느 페이지에서나 앱 보관함 즉시 이동** |
+| 🟢 잠금화면 퀄리티 | 깔끔한 중간 굵기 날짜 + 부드러운 그림자, **iOS 26 길쭉한 반투명 유리 시계 알약**(은은한 외곽 하이라이트·드롭 섀도우), 3칸 미니 위젯(날씨·배터리 링·알람) 균형 정리, 하단 **50dp 원형 손전등·카메라 유리 버튼** + 중앙 얇은 홈 바 |
+| 🟢 Edge-to-Edge 풀스크린 | 상하좌우 베젤 끝까지 배경 풀블리드(`setDecorFitsSystemWindows(false)`, 투명 시스템 바, 대비 강제 해제, `SHORT_EDGES` 컷아웃, 내비게이션 바 뒤까지 월페이퍼). 내부 UI만 인셋 패딩으로 안전 배치 |
+| 🎵 실시간 미디어 연동 | `MediaMonitor`가 `MediaSessionManager.getActiveSessions()`(알림 접근 권한)로 **유튜브 뮤직·스포티파이·멜론·삼성 뮤직 등** 현재 재생 세션의 곡 제목·아티스트·앨범아트·재생 상태를 읽어 **다이나믹 아일랜드(썸네일 + 움직이는 컬러 파형)**, **잠금화면 미디어 카드**, **제어 센터 미디어 카드**에 표시. 이전·재생/일시정지·다음 버튼은 글로벌 미디어 키로 동작. 권한 없음·세션 없음·예외 시에는 조용히 기본 상태 유지(오프라인·저장 없음) |
+
+## 📱 v1.1.1 변경
 
 | 영역 | 내용 |
 |---|---|
@@ -49,7 +62,7 @@ Today View · 홈(유리 폴더) · 앱 보관함 3단 구조, 실제 알림 배
 
 ## 🧪 테스트 & 빌드
 ```bash
-./jvm-tests/run-tests.sh          # 순수 Java 로직 JVM 테스트 457/457
+./jvm-tests/run-tests.sh          # 순수 Java 로직 JVM 테스트 472/472
 cd glass-os-launcher
 JAVA_HOME=/workspace/.tmp/toolchain/jdk-17.0.21.1+2 \
 ANDROID_HOME=/workspace/.tmp/toolchain/android-sdk \

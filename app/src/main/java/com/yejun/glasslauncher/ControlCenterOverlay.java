@@ -11,6 +11,8 @@ import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -19,6 +21,7 @@ import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -57,6 +60,37 @@ public final class ControlCenterOverlay extends FrameLayout {
     private TextView overlayBtnText;
     private View rotateTileGlyph;
     private View dndTileGlyph;
+
+    // now-playing card refs
+    private TextView mediaTitle, mediaArtist;
+    private ImageView mediaArt;
+    private TextView mediaArtFallback;
+    private GlyphView mediaPlayGlyph;
+    private boolean mediaTicking = false;
+    private final Handler mediaHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mediaTick = new Runnable() {
+        @Override public void run() {
+            if (!mediaTicking) return;
+            refreshMedia();
+            try { mediaHandler.postDelayed(this, 1000); } catch (Throwable ignored) { }
+        }
+    };
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (!mediaTicking) {
+            mediaTicking = true;
+            mediaHandler.post(mediaTick);
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        mediaTicking = false;
+        try { mediaHandler.removeCallbacks(mediaTick); } catch (Throwable ignored) { }
+        super.onDetachedFromWindow();
+    }
 
     public ControlCenterOverlay(MainActivity host) {
         super(host);
@@ -174,26 +208,68 @@ public final class ControlCenterOverlay extends FrameLayout {
         col.addView(main, mainLp);
         initSliders();
 
-        // ---- Row 2: media control card ----
+        // ---- Row 2: now-playing media card (album art + title/artist + transport controls) ----
         GlassView media = glassCard(4f);
         media.setPadding(dp(12), 0, dp(12), 0);
         LinearLayout mediaRow = new LinearLayout(host);
         mediaRow.setOrientation(LinearLayout.HORIZONTAL);
         mediaRow.setGravity(Gravity.CENTER_VERTICAL);
-        mediaRow.addView(mediaButton(GlyphView.PREVIOUS, 22f, new Runnable() {
-            @Override public void run() { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS); }
-        }), new LinearLayout.LayoutParams(0, -1, 1f));
-        mediaRow.addView(mediaButton(GlyphView.PLAY, 26f, new Runnable() {
-            @Override public void run() { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); }
-        }), new LinearLayout.LayoutParams(0, -1, 1f));
-        mediaRow.addView(mediaButton(GlyphView.NEXT, 22f, new Runnable() {
-            @Override public void run() { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT); }
-        }), new LinearLayout.LayoutParams(0, -1, 1f));
+
+        FrameLayout artWrap = new FrameLayout(host);
+        artWrap.setBackground(Ui.roundRect(0x2EFFFFFF, Math.max(1, dp(0.5f)), 0x33FFFFFF, Ui.dpf(host, 12f)));
+        artWrap.setClipToOutline(true);
+        mediaArt = new ImageView(host);
+        mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        artWrap.addView(mediaArt, new FrameLayout.LayoutParams(-1, -1));
+        mediaArtFallback = Ui.text(host, "♪", 19f, 0xE6FFFFFF, Ui.TF_BOLD);
+        mediaArtFallback.setGravity(Gravity.CENTER);
+        artWrap.addView(mediaArtFallback, new FrameLayout.LayoutParams(-1, -1));
+        mediaRow.addView(artWrap, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout mcol = new LinearLayout(host);
+        mcol.setOrientation(LinearLayout.VERTICAL);
+        mediaTitle = Ui.text(host, "재생 중인 음악 없음", 13f, 0xFFFFFFFF, Ui.TF_MED);
+        mediaTitle.setSingleLine(true);
+        mediaTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        mediaArtist = Ui.text(host, "음악 앱에서 재생하면 여기에 표시돼요", 10.5f, 0x99FFFFFF, Ui.TF_REG);
+        mediaArtist.setSingleLine(true);
+        mediaArtist.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        mcol.addView(mediaTitle);
+        mcol.addView(mediaArtist);
+        LinearLayout.LayoutParams mclp = new LinearLayout.LayoutParams(0, -2, 1f);
+        mclp.leftMargin = dp(10);
+        mclp.rightMargin = dp(4);
+        mediaRow.addView(mcol, mclp);
+
+        mediaRow.addView(mediaCtrl(GlyphView.PREVIOUS, 15f, new Runnable() {
+            @Override public void run() { MediaMonitor.control(host, 0); refreshMedia(); }
+        }), new LinearLayout.LayoutParams(dp(32), dp(34)));
+        FrameLayout playBtn = new FrameLayout(host);
+        playBtn.setBackground(Ui.ripple(Ui.oval(0x33FFFFFF, Math.max(1, dp(0.5f)), 0x26FFFFFF), 0x33FFFFFF));
+        mediaPlayGlyph = new GlyphView(host, GlyphView.PLAY, 0xFFFFFFFF, 17f);
+        playBtn.addView(mediaPlayGlyph, new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
+        playBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Ui.haptic(v, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                MediaMonitor.control(host, 1);
+                refreshMedia();
+            }
+        });
+        Ui.pressable(playBtn, 0.9f);
+        LinearLayout.LayoutParams plp2 = new LinearLayout.LayoutParams(dp(34), dp(34));
+        plp2.leftMargin = dp(3);
+        plp2.rightMargin = dp(3);
+        mediaRow.addView(playBtn, plp2);
+        mediaRow.addView(mediaCtrl(GlyphView.NEXT, 15f, new Runnable() {
+            @Override public void run() { MediaMonitor.control(host, 2); refreshMedia(); }
+        }), new LinearLayout.LayoutParams(dp(32), dp(34)));
+
         media.addView(mediaRow, new LayoutParams(-1, -1));
-        LinearLayout.LayoutParams mediaLp = new LinearLayout.LayoutParams(-1, dp(74));
+        LinearLayout.LayoutParams mediaLp = new LinearLayout.LayoutParams(-1, dp(70));
         mediaLp.topMargin = dp(12);
         col.addView(media, mediaLp);
         stagger.add(media);
+        refreshMedia();
 
         // ---- Row 3: four circular quick buttons ----
         LinearLayout quick = new LinearLayout(host);
@@ -368,6 +444,43 @@ public final class ControlCenterOverlay extends FrameLayout {
         });
         Ui.pressable(cell, 0.92f);
         return cell;
+    }
+
+    private View mediaCtrl(int glyph, float glyphDp, final Runnable action) {
+        FrameLayout circle = new FrameLayout(host);
+        circle.setBackground(Ui.ripple(Ui.oval(0x2EFFFFFF, Math.max(1, dp(0.5f)), 0x1AFFFFFF), 0x33FFFFFF));
+        circle.addView(new GlyphView(host, glyph, 0xFFFFFFFF, glyphDp), new FrameLayout.LayoutParams(dp(glyphDp + 2f), dp(glyphDp + 2f), Gravity.CENTER));
+        circle.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Ui.haptic(v, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                try { action.run(); } catch (Throwable ignored) { }
+            }
+        });
+        Ui.pressable(circle, 0.9f);
+        return circle;
+    }
+
+    private void refreshMedia() {
+        try {
+            MediaMonitor.Snapshot s = MediaMonitor.current(host);
+            boolean has = s != null && s.hasText();
+            if (mediaTitle != null) mediaTitle.setText(has ? s.title : "재생 중인 음악 없음");
+            if (mediaArtist != null) {
+                mediaArtist.setText(has ? (s.artist.isEmpty() ? "지금 재생 중" : s.artist) : "음악 앱에서 재생하면 여기에 표시돼요");
+            }
+            if (mediaPlayGlyph != null) mediaPlayGlyph.setGlyph(has && s.playing ? GlyphView.PAUSE : GlyphView.PLAY);
+            if (mediaArt != null) {
+                if (has && s.art != null) {
+                    mediaArt.setImageBitmap(s.art);
+                    mediaArt.setVisibility(View.VISIBLE);
+                    if (mediaArtFallback != null) mediaArtFallback.setVisibility(View.GONE);
+                } else {
+                    mediaArt.setImageDrawable(null);
+                    mediaArt.setVisibility(View.GONE);
+                    if (mediaArtFallback != null) mediaArtFallback.setVisibility(View.VISIBLE);
+                }
+            }
+        } catch (Throwable ignored) { }
     }
 
     private View mediaButton(int glyph, float sizeDp, final Runnable action) {

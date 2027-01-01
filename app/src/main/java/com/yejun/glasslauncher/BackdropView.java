@@ -133,6 +133,22 @@ public final class BackdropView extends View {
         wallpaperShader = null;
     }
 
+    /**
+     * A plain View returns the full AT_MOST spec from getDefaultSize(), which made every
+     * WRAP_CONTENT GlassView (its slice child is MATCH_PARENT) inflate to the whole screen —
+     * the giant white capsule on the lock screen in v1.1.1. Only accept an EXACT spec here;
+     * in wrap-content situations the slice contributes 0 and GlassView sizes itself from its
+     * real content, then lays the slice out to fill in GlassView.onLayout().
+     */
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int w = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY
+                ? MeasureSpec.getSize(widthMeasureSpec) : 0;
+        int h = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+                ? MeasureSpec.getSize(heightMeasureSpec) : 0;
+        setMeasuredDimension(w, h);
+    }
+
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();

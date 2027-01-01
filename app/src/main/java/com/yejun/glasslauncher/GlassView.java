@@ -209,33 +209,54 @@ public final class GlassView extends FrameLayout {
         canvas.save();
         canvas.clipPath(clipPath);
 
+        // Layer order matters: backdrop slice → glass tint / gloss / AGSL sheen → content.
+        // The glass decorations are drawn RIGHT AFTER the slice, before any icon or text child,
+        // so a shader bug or bright sheen can never paint over the card's content.
+        boolean decorDrawn = false;
         for (int i = 0; i < getChildCount(); i++) {
             View ch = getChildAt(i);
             if (ch == slice) {
                 if (withSlice && ch.getVisibility() == VISIBLE) drawChild(canvas, ch, time);
-                canvas.drawRect(0, 0, w, h, tintPaint);
+                drawGlassDecor(canvas, w, h);
+                decorDrawn = true;
                 continue;
+            }
+            if (!decorDrawn) {
+                drawGlassDecor(canvas, w, h);
+                decorDrawn = true;
             }
             if (ch.getVisibility() == VISIBLE) drawChild(canvas, ch, time);
         }
+        if (!decorDrawn) drawGlassDecor(canvas, w, h);
+        canvas.restore();
 
-        if (glossOn) {
-            // barely-there top light, like light catching frozen glass
-            canvas.drawRect(0, 0, w, h * 0.34f, glossPaint);
+        // hairline border sits on top of the clipped content
+        if (borderAlpha > 0 && borderPaint.getAlpha() > 0) canvas.drawPath(clipPath, borderPaint);
+    }
+
+    /** Tint, barely-there top gloss and the AGSL liquid sheen — surface layer only. */
+    private void drawGlassDecor(Canvas canvas, int w, int h) {
+        if (needsShader || tintPaint.getShader() == null) {
+            try { ensureShaders(); } catch (Throwable ignored) { }
         }
-        // AGSL liquid specular highlight on API 33+ (standalone sheen shader — no content sampler)
-        if (Agsl.supported() && sheenShader != null && glossOn) {
+        if (tintPaint.getShader() != null) canvas.drawRect(0, 0, w, h, tintPaint);
+        if (!glossOn) return;
+        if (glossPaint.getShader() != null) canvas.drawRect(0, 0, w, h * 0.34f, glossPaint);
+        // AGSL liquid specular highlight on API 33+ (standalone sheen shader — no content sampler).
+        // Skip silently when the shader is unavailable or fails to draw.
+        if (Agsl.supported() && sheenShader != null) {
             try {
                 sheenShader.setFloatUniform("resolution", (float) Math.max(1, w), (float) Math.max(1, h));
                 sheenShader.setFloatUniform("radius", Math.max(1f, cornerPx));
                 sheenShader.setFloatUniform("time", liquidTime);
+                liquidPaint.setXfermode(null);
+                liquidPaint.setAlpha(255);
+                liquidPaint.setStyle(Paint.Style.FILL);
                 liquidPaint.setShader(sheenShader);
                 canvas.drawRect(0, 0, w, h, liquidPaint);
-            } catch (Throwable ignored) { }
+            } catch (Throwable ignored) {
+                try { liquidPaint.setShader(null); } catch (Throwable ignored2) { }
+            }
         }
-        canvas.restore();
-
-        // hairline border sits on top of the clipped content
-        canvas.drawPath(clipPath, borderPaint);
     }
 }

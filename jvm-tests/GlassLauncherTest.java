@@ -57,6 +57,7 @@ public final class GlassLauncherTest {
         testBadgeLogic();
         testCalendarAndClock();
         testIconStyleAndNewConfig();
+        testDotsAndPermissionHelpers();
 
         System.out.println();
         System.out.println("GlassOS Launcher — JVM tests: " + (checks - failures) + "/" + checks + " checks passed");
@@ -885,6 +886,32 @@ public final class GlassLauncherTest {
         eq(legacy.iconStyle, 0, "legacy config missing iconStyle -> default");
         check(!legacy.assistiveTouch, "legacy config assistiveTouch -> false");
         check(legacy.homeTopWidgets, "legacy config homeTopWidgets -> default true");
+    }
+
+    static void testDotsAndPermissionHelpers() {
+        System.out.println("[dots / sliding window]");
+        // few pages: all dots visible, never more than max
+        int[] w = LauncherLogic.dotWindow(3, 1, 7);
+        eq(w[0], 0, "3 dots start 0");
+        eq(w[1], 3, "3 dots visible");
+        // 13 pages → only 7 dots, window centred on selection
+        w = LauncherLogic.dotWindow(13, 6, 7);
+        eq(w[1], 7, "13 dots capped to 7");
+        eq(w[0], 3, "centred window start for selected=6");
+        w = LauncherLogic.dotWindow(13, 0, 7);
+        eq(w[0], 0, "start clamps low");
+        eq(w[1], 7, "7 dots");
+        w = LauncherLogic.dotWindow(13, 12, 7);
+        eq(w[0], 6, "end clamps high");
+        eq(w[1], 7, "7 dots at end");
+        eq(LauncherLogic.dotWindow(0, 0, 7)[1], 0, "empty total → 0 dots");
+        eq(LauncherLogic.dotWindow(5, 99, 7)[1], 5, "selection clamps");
+        // edge shrinking hints hidden pages
+        check(LauncherLogic.dotEdgeScale(13, 0, 7, 0) == 1f, "no shrink when no hidden left");
+        check(LauncherLogic.dotEdgeScale(13, 3, 7, 0) < 1f, "left edge shrinks when pages hidden left");
+        check(LauncherLogic.dotEdgeScale(13, 3, 7, 6) < 1f, "right edge shrinks when pages hidden right");
+        check(LauncherLogic.dotEdgeScale(13, 3, 7, 3) == 1f, "centre dot full size");
+        check(LauncherLogic.dotEdgeScale(5, 0, 5, 0) == 1f, "all visible → no shrink");
     }
 
     private static Set<String> notVisible(AppLayout l, List<String> installed) {

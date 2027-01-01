@@ -1,18 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <!-- Always deep dark, edge to edge: no white flash on cold start or activity switch. -->
         <item name="android:windowBackground">@color/bg_deep</item>
-        <item name="android:colorPrimary">@color/bg_deep</item>
-        <item name="android:colorPrimaryDark">@color/bg_deep</item>
-        <item name="android:colorAccent">@color/lilac</item>
+        <item name="android:colorBackground">@color/bg_deep</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/bg_deep</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27">shortEdges</item>
+        <item name="android:colorPrimary">@color/bg_deep</item>
+        <item name="android:colorPrimaryDark">@color/bg_deep</item>
+        <item name="android:colorAccent">@color/lilac</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
-        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27">shortEdges</item>
         <item name="android:windowActivityTransitions">true</item>
+        <item name="android:colorEdgeEffect">@color/bg_deep</item>
     </style>
 
     <!-- Full-screen, edge-to-edge, no OS transition chrome: used by the lock screen. -->
@@ -37,7 +42,7 @@
         <item name="android:colorAccent">@color/lilac</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
-        <item name="android:colorBackground">#141A2E</item>
+        <item name="android:colorBackground">@color/bg_deep</item>
         <item name="android:backgroundDimAmount">0.66</item>
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>

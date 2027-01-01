@@ -18,7 +18,7 @@ float noise2(float2 p) {
 
 half4 main(float2 p) {
     float2 res = max(resolution, float2(1.0, 1.0));
-    float2 uv = p / res;
+    float2 uv = clamp(p / res, 0.0, 1.0);
     float aspect = res.x / res.y;
     float2 q = float2(uv.x * aspect * 2.4, uv.y * 2.2);
     float t = time * 0.05;
@@ -27,7 +27,9 @@ half4 main(float2 p) {
     float band = smoothstep(0.46, 0.96, w);
     // ribbon lives in the upper sky, fading away toward the dock
     float sky = smoothstep(1.02, 0.18, uv.y) * smoothstep(-0.55, 0.10, uv.y - 0.05);
-    float a = band * sky * intensity;
+    float a = clamp(band * sky * intensity, 0.0, 0.85);
     half3 rgb = mix(colorA.rgb, colorB.rgb, smoothstep(0.30, 0.92, w));
-    return half4(rgb, half(a));
+    // PREMULTIPLIED alpha is mandatory for AGSL RuntimeShader output: rgb must be scaled by a,
+    // otherwise Skia adds unscaled color and the whole backdrop washes out to white.
+    return half4(rgb * half(a), half(a));
 }

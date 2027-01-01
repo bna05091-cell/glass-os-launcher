@@ -360,6 +360,42 @@ public final class LauncherLogic {
         return "배터리 잔량 " + clamp(percent, 0, 100) + "%";
     }
 
+    // ---------------- page dots (sliding iOS-style window) ----------------
+
+    /**
+     * Picks the visible window of page dots. Shows at most {@code maxDots} dots centred on
+     * {@code selected}; returns {startIndex, visibleCount}. Never shows more than maxDots.
+     */
+    public static int[] dotWindow(int total, int selected, int maxDots) {
+        int max = Math.max(1, maxDots);
+        if (total <= 0) return new int[]{0, 0};
+        int count = Math.min(total, max);
+        int sel = clamp(selected, 0, total - 1);
+        int start = clamp(sel - count / 2, 0, total - count);
+        return new int[]{start, count};
+    }
+
+    /**
+     * iOS-style edge shrink for the sliding dot window: returns 0.55 for the first dot when
+     * pages are hidden to the left, 0.55 for the last dot when pages are hidden to the right,
+     * 0.75 for the dot next to it, and 1.0 otherwise.
+     */
+    public static float dotEdgeScale(int total, int start, int visibleCount, int index) {
+        if (visibleCount <= 0 || index < 0 || index >= visibleCount) return 1f;
+        boolean moreLeft = start > 0;
+        boolean moreRight = start + visibleCount < total;
+        float s = 1f;
+        if (moreLeft) {
+            if (index == 0) s = Math.min(s, 0.55f);
+            else if (index == 1) s = Math.min(s, 0.78f);
+        }
+        if (moreRight) {
+            if (index == visibleCount - 1) s = Math.min(s, 0.55f);
+            else if (index == visibleCount - 2) s = Math.min(s, 0.78f);
+        }
+        return s;
+    }
+
     // ---------------- app categories ----------------
 
     private static boolean hasAny(String haystack, String... needles) {

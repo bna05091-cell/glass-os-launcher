@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_deep">#0A0D1A</color>
+    <!-- Deep dark app background — used for every window/splash so cold start never flashes white. -->
+    <color name="bg_deep">#0B0E17</color>
     <color name="lilac">#B7A6FF</color>
     <color name="text_primary">#FFFFFFFF</color>
     <color name="text_secondary">#B3FFFFFF</color>

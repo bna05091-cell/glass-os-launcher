@@ -122,6 +122,7 @@ public class MainActivity extends Activity {
     private BroadcastReceiver batteryReceiver;
     private BroadcastReceiver packageReceiver;
     private boolean rebuilding = false;
+    private boolean lastOverlayGranted = true;
 
     // ---- photo & wallpaper ----
     private Bitmap currentPhoto;
@@ -152,6 +153,8 @@ public class MainActivity extends Activity {
     private int touchSlop;
     private float gDownX, gDownY;
     private boolean gTracking = false, gConsumed = false;
+    private int gMode = 0; // 0 none · 1 pull-down → Spotlight · 2 top-right pull-down → Control Center
+    private boolean gAllowUp = false; // swipe up on the home grid → App Library
 
     private final Runnable badgeListener = new Runnable() {
         @Override public void run() {
@@ -179,7 +182,8 @@ public class MainActivity extends Activity {
             loadAppsBlocking();
 
             root = new FrameLayout(this);
-            root.setBackgroundColor(0xFF07080B);
+            root.setBackgroundColor(0xFF0B0E17);
+            lastOverlayGranted = Settings.canDrawOverlays(this);
 
             backdrop = new BackdropView(this);
             backdrop.setPreset(shown.bgPreset);
@@ -196,12 +200,21 @@ public class MainActivity extends Activity {
                 @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+                            android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                             insetTop = i.top;
                             insetBottom = i.bottom;
                         } else {
                             insetTop = insets.getSystemWindowInsetTop();
                             insetBottom = insets.getSystemWindowInsetBottom();
+                            if (Build.VERSION.SDK_INT >= 28) {
+                                try {
+                                    android.view.DisplayCutout dc = insets.getDisplayCutout();
+                                    if (dc != null) {
+                                        insetTop = Math.max(insetTop, dc.getSafeInsetTop());
+                                        insetBottom = Math.max(insetBottom, dc.getSafeInsetBottom());
+                                    }
+                                } catch (Throwable ignored) { }
+                            }
                         }
                         applyInsets();
                     } catch (Throwable ignored) { }
@@ -224,7 +237,7 @@ public class MainActivity extends Activity {
                         try { CrashReporter.showDialogIfAny(MainActivity.this); } catch (Throwable ignored) { }
                     }
                 }, 450);
-            } else if (!store.isWelcomeDone()) {
+            } else if (!store.isWelcomeDone() && !store.isOnboardingDone()) {
                 handler.postDelayed(new Runnable() {
                     @Override public void run() {
                         if (!destroyed && overlayStack.isEmpty()) showWelcome();
@@ -265,16 +278,39 @@ public class MainActivity extends Activity {
     }
 
     private void setupWindow() {
+        // Edge-to-edge, full-bleed on all four sides (status bar, nav bar, punch-hole cutout).
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
         w.setStatusBarColor(Color.TRANSPARENT);
         w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                w.setStatusBarContrastEnforced(false);
+                w.setNavigationBarContrastEnforced(false);
+            } catch (Throwable ignored) { }
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                WindowManager.LayoutParams attrs = w.getAttributes();
+                attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                w.setAttributes(attrs);
+            } catch (Throwable ignored) { }
+        }
         w.getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try { w.setDecorFitsSystemWindows(false); } catch (Throwable ignored) { }
+            try {
+                w.setDecorFitsSystemWindows(false);
+                android.view.WindowInsetsController c = w.getInsetsController();
+                if (c != null) {
+                    c.setSystemBarsAppearance(0,
+                            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                    | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                }
+            } catch (Throwable ignored) { }
         }
     }
 
@@ -331,8 +367,27 @@ public class MainActivity extends Activity {
                 View top = overlayStack.get(overlayStack.size() - 1);
                 if (top instanceof PermissionSheet) ((PermissionSheet) top).refresh();
             }
+            // Hide the "draw over other apps" banner as soon as the permission comes back granted.
+            boolean overlayNow = false;
+            try { overlayNow = Settings.canDrawOverlays(this); } catch (Throwable ignored) { }
+            if (overlayNow != lastOverlayGranted) {
+                lastOverlayGranted = overlayNow;
+                rebuildHome();
+            }
             // badge listener state may have changed while the user was in Settings
             runBadgeRefreshers();
+        } catch (Throwable ignored) { }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) return;
+        try {
+            if (!overlayStack.isEmpty()) {
+                View top = overlayStack.get(overlayStack.size() - 1);
+                if (top instanceof PermissionSheet) ((PermissionSheet) top).refresh();
+            }
         } catch (Throwable ignored) { }
     }
 
@@ -552,18 +607,19 @@ public class MainActivity extends Activity {
         palp.topMargin = Ui.dp(this, 4f);
         homeContent.addView(pagerArea, palp);
 
-        // page dots (Today icon · home dots · Library icon)
+        // page dots (Today icon · at most 7 sliding dots · Library icon)
         dotsRow = new LinearLayout(this);
         dotsRow.setOrientation(LinearLayout.HORIZONTAL);
         dotsRow.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 22f));
+        dotsRow.setClipChildren(false);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 24f));
         homeContent.addView(dotsRow, dlp);
         dotViews.clear();
         dotPages.clear();
         dotIcons.clear();
 
         // bottom bar: centered compact search capsule + small library button (symmetric weights)
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 34f));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 40f));
         blp.topMargin = Ui.dp(this, 2f);
         homeContent.addView(buildBottomBar(c, accent), blp);
 
@@ -626,7 +682,7 @@ public class MainActivity extends Activity {
             tv.setGravity(Gravity.CENTER);
             tv.setPadding(Ui.dp(this, 24f), Ui.dp(this, 24f), Ui.dp(this, 24f), Ui.dp(this, 24f));
             FrameLayout f = new FrameLayout(this);
-            f.setBackgroundColor(0xFF07080B);
+            f.setBackgroundColor(0xFF0B0E17);
             f.addView(tv, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
             setContentView(f);
         } catch (Throwable ignored) { }
@@ -1005,29 +1061,30 @@ public class MainActivity extends Activity {
         LinearLayout sr = new LinearLayout(this);
         sr.setOrientation(LinearLayout.HORIZONTAL);
         sr.setGravity(Gravity.CENTER);
-        sr.addView(new GlyphView(this, GlyphView.SEARCH, 0x99FFFFFF, 13f));
-        TextView st = Ui.text(this, " 검색", 12.5f, 0xB3FFFFFF, Ui.TF_MED);
+        sr.addView(new GlyphView(this, GlyphView.SEARCH, 0xD9FFFFFF, 14f));
+        TextView st = Ui.text(this, " 검색", 13f, 0xE6FFFFFF, Ui.TF_MED);
         sr.addView(st);
         search.addView(sr, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         search.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openSpotlight(); }
         });
         Ui.pressable(search, 0.96f);
-        row.addView(search, new LinearLayout.LayoutParams(Ui.dp(this, 88f), Ui.dp(this, 30f)));
+        row.addView(search, new LinearLayout.LayoutParams(Ui.dp(this, 92f), Ui.dp(this, 32f)));
 
-        // right cell: small circular App Library button (aligned to the right edge of the cell)
+        // right cell: circular App Library button (crisp 4-square grid glyph) — jumps to the library from any page
         FrameLayout rightCell = new FrameLayout(this);
         final GlassView libBtn = new GlassView(this);
         glassify(libBtn, 999f);
-        libBtn.addView(new GlyphView(this, GlyphView.LIBRARY, 0xD9FFFFFF, 13f),
-                new FrameLayout.LayoutParams(Ui.dp(this, 13f), Ui.dp(this, 13f), Gravity.CENTER));
+        libBtn.addView(new GlyphView(this, GlyphView.LIBRARY, 0xFFFFFFFF, 17f),
+                new FrameLayout.LayoutParams(Ui.dp(this, 17f), Ui.dp(this, 17f), Gravity.CENTER));
+        libBtn.setContentDescription("앱 보관함");
         libBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { goToLibrary(); }
+            @Override public void onClick(View v) { Ui.haptic(v, HapticFeedbackConstants.CLOCK_TICK); goToLibrary(); }
         });
         Ui.pressable(libBtn, 0.92f);
-        FrameLayout.LayoutParams libLp = new FrameLayout.LayoutParams(Ui.dp(this, 30f), Ui.dp(this, 30f), Gravity.CENTER_VERTICAL | Gravity.END);
+        FrameLayout.LayoutParams libLp = new FrameLayout.LayoutParams(Ui.dp(this, 36f), Ui.dp(this, 36f), Gravity.CENTER_VERTICAL | Gravity.END);
         rightCell.addView(libBtn, libLp);
-        row.addView(rightCell, new LinearLayout.LayoutParams(0, Ui.dp(this, 30f), 1f));
+        row.addView(rightCell, new LinearLayout.LayoutParams(0, Ui.dp(this, 40f), 1f));
 
         return row;
     }
@@ -1442,24 +1499,54 @@ public class MainActivity extends Activity {
 
     // =================================================================== dots
 
+    private static final int MAX_PAGE_DOTS = 7;
+    private int dotsCount = 0;
+    private int lastDotsPage = -1;
+
     private void rebuildDots(int count) {
+        lastDotsPage = -1;
+        dotsCount = 0;
+        buildDots(count, pagerPage);
+    }
+
+    /** Today icon + at most 7 sliding page dots (iOS style, shrinking at hidden-page edges) + Library icon. */
+    private void buildDots(int count, int selected) {
         if (dotsRow == null) return;
         dotsRow.removeAllViews();
         dotViews.clear();
         dotPages.clear();
         dotIcons.clear();
+        dotsCount = count;
+        lastDotsPage = selected;
+        if (count <= 0) return;
+        int sel = LauncherLogic.clamp(selected, 0, count - 1);
+
+        // left: Today View icon (always page 0)
+        addIconDot(GlyphView.TODAY, 0, sel == 0);
+
+        // middle: at most 7 sliding dots for the home pages (pages 1 .. count-2)
         int middle = Math.max(0, count - 2);
-        // left: Today icon dot
-        addIconDot(GlyphView.TODAY, 0);
-        for (int i = 0; i < middle; i++) addPillDot(1 + i);
-        if (count >= 2) addIconDot(GlyphView.LIBRARY, count - 1);
+        int[] win = LauncherLogic.dotWindow(middle, sel - 1, MAX_PAGE_DOTS);
+        int start = win[0], visible = win[1];
+        for (int i = 0; i < visible; i++) {
+            int page = 1 + start + i;
+            float edge = LauncherLogic.dotEdgeScale(middle, start, visible, i);
+            addPillDot(page, page == sel, edge);
+        }
+
+        // right: App Library icon (always the last page) — tap jumps straight to the library
+        if (count >= 2) addIconDot(GlyphView.LIBRARY, count - 1, sel == count - 1);
     }
 
-    private void addIconDot(int glyphType, final int page) {
+    private void addIconDot(int glyphType, final int page, boolean selected) {
         FrameLayout holder = new FrameLayout(this);
-        GlyphView g = new GlyphView(this, glyphType, 0x8CFFFFFF, 15f);
+        int alpha = ThemePresets.accentWithAlpha(shown != null ? shown.accent : 0, 0x2E);
+        if (selected) holder.setBackground(Ui.oval(alpha, 0, 0));
+        int tint = selected ? ThemePresets.accent(shown != null ? shown.accent : 0) : 0x8CFFFFFF;
+        GlyphView g = new GlyphView(this, glyphType, tint, 15f);
         holder.addView(g, new FrameLayout.LayoutParams(Ui.dp(this, 15f), Ui.dp(this, 15f), Gravity.CENTER));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 26f), Ui.dp(this, 22f));
+        lp.setMargins(Ui.dp(this, 2f), 0, Ui.dp(this, 2f), 0);
         holder.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (pager != null) { Ui.haptic(v, HapticFeedbackConstants.CLOCK_TICK); pager.goToPage(page, true); }
@@ -1471,59 +1558,40 @@ public class MainActivity extends Activity {
         dotIcons.add(Boolean.TRUE);
     }
 
-    private void addPillDot(final int page) {
+    private void addPillDot(final int page, boolean selected, float edgeScale) {
+        int accent = ThemePresets.accent(shown != null ? shown.accent : 0);
+        // fixed-width slot so dots can never grow into the Today / Library icons
+        FrameLayout slot = new FrameLayout(this);
+        slot.setClipChildren(false);
         View dot = new View(this);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 6f), Ui.dp(this, 6f));
-        lp.setMargins(Ui.dp(this, 4f), 0, Ui.dp(this, 4f), 0);
-        dot.setBackground(Ui.roundRect(0x59FFFFFF, 0, 0, Ui.dpf(this, 3.5f)));
-        dot.setPadding(Ui.dp(this, 6f), 0, Ui.dp(this, 6f), 0);
-        dot.setOnClickListener(new View.OnClickListener() {
+        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
+                Ui.dp(this, selected ? 16f : 6f), Ui.dp(this, 6f), Gravity.CENTER);
+        dot.setBackground(Ui.roundRect(selected ? accent : 0x59FFFFFF, 0, 0, Ui.dpf(this, 3f)));
+        if (!selected) {
+            dot.setAlpha(Math.max(0.35f, edgeScale));
+            dot.setScaleY(Math.max(0.72f, edgeScale));
+        }
+        slot.addView(dot, dlp);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 16f), Ui.dp(this, 22f));
+        lp.setMargins(Ui.dp(this, 1f), 0, Ui.dp(this, 1f), 0);
+        slot.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (pager != null) { Ui.haptic(v, HapticFeedbackConstants.CLOCK_TICK); pager.goToPage(page, true); }
             }
         });
-        dotsRow.addView(dot, lp);
-        dotViews.add(dot);
+        dotsRow.addView(slot, lp);
+        dotViews.add(slot);
         dotPages.add(page);
         dotIcons.add(Boolean.FALSE);
     }
 
     private void updateDots(int selected) {
-        if (dotsRow == null || dotViews.isEmpty()) return;
-        int accent = ThemePresets.accent(shown != null ? shown.accent : 0);
-        for (int i = 0; i < dotViews.size(); i++) {
-            final View v = dotViews.get(i);
-            final int page = dotPages.get(i);
-            final boolean sel = page == selected;
-            try {
-                if (dotIcons.get(i)) {
-                    if (v instanceof FrameLayout && ((FrameLayout) v).getChildCount() > 0) {
-                        View child = ((FrameLayout) v).getChildAt(0);
-                        if (child instanceof GlyphView) ((GlyphView) child).setColor(sel ? accent : 0x8CFFFFFF);
-                    }
-                    v.setBackground(sel ? Ui.oval(ThemePresets.accentWithAlpha(shown != null ? shown.accent : 0, 0x2E), 0, 0) : null);
-                } else {
-                    final int fromW = v.getLayoutParams().width;
-                    final int toW = Ui.dp(this, sel ? 18f : 6f);
-                    v.setBackground(Ui.roundRect(sel ? accent : 0x59FFFFFF, 0, 0, Ui.dpf(this, 3.5f)));
-                    if (fromW != toW) {
-                        android.animation.ValueAnimator va = android.animation.ValueAnimator.ofInt(fromW, toW);
-                        va.setDuration(240);
-                        va.setInterpolator(new OvershootInterpolator(1.4f));
-                        va.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
-                            @Override public void onAnimationUpdate(android.animation.ValueAnimator a) {
-                                try {
-                                    ViewGroup.LayoutParams lp = v.getLayoutParams();
-                                    lp.width = (Integer) a.getAnimatedValue();
-                                    v.setLayoutParams(lp);
-                                } catch (Throwable ignored) { }
-                            }
-                        });
-                        va.start();
-                    }
-                }
-            } catch (Throwable ignored) { }
-        }
+        if (dotsRow == null || pager == null) return;
+        int count = pager.getPageCount();
+        if (count <= 0) return;
+        int sel = LauncherLogic.clamp(selected, 0, count - 1);
+        if (sel == lastDotsPage && dotsCount == count && dotsRow.getChildCount() > 0) return;
+        buildDots(count, sel);
     }
 
     // =================================================================== clock / battery / storage
@@ -1531,6 +1599,9 @@ public class MainActivity extends Activity {
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             try { updateClock(false); } catch (Throwable ignored) { }
+            try {
+                if (island != null && island.getVisibility() == View.VISIBLE) island.updateMediaState();
+            } catch (Throwable ignored) { }
             if (!destroyed) handler.postDelayed(this, 1000);
         }
     };
@@ -2423,10 +2494,39 @@ public class MainActivity extends Activity {
     // =================================================================== permissions & lock service
 
     /**
+     * Cross-checks whether GlassOS is the default home app:
+     * {@link RoleManager#isRoleHeld} (system role, reliable on Samsung Android 10+) OR the
+     * resolved default HOME activity being our own package. Either signal counts as "held" so
+     * OEMs that misreport one of them never leave the checklist stuck on "필요".
+     */
+    public boolean isDefaultHomeHeld() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                RoleManager rm = getSystemService(RoleManager.class);
+                if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && rm.isRoleHeld(RoleManager.ROLE_HOME)) return true;
+            }
+        } catch (Throwable ignored) { }
+        try {
+            android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+            if (ri != null && ri.activityInfo != null && getPackageName().equals(ri.activityInfo.packageName)) {
+                // Guard against a system ResolverActivity sharing our package (never happens, but be strict).
+                String name = ri.activityInfo.name;
+                return name == null || !name.contains("Resolver");
+            }
+        } catch (Throwable ignored) { }
+        return false;
+    }
+
+    /**
      * Android 10+ (API 29+) one-tap "기본 홈 앱으로 설정하시겠습니까?" system dialog via
      * {@link RoleManager#ROLE_HOME}. Falls back to the Home settings screen below API 29 or on failure.
      */
     public void requestDefaultHome() {
+        if (isDefaultHomeHeld()) {
+            showToast("이미 기본 홈 앱으로 설정되어 있어요");
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             try {
                 RoleManager rm = getSystemService(RoleManager.class);
@@ -2439,6 +2539,17 @@ public class MainActivity extends Activity {
             }
         }
         openIntentChain(new Intent[]{new Intent(Settings.ACTION_HOME_SETTINGS), new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)});
+    }
+
+    /** Closes the permission sheet, remembers onboarding is finished and stops the banner nagging. */
+    public void closePermissionSheet(View sheet) {
+        try {
+            store.setWelcomeDone(true);
+            store.setOnboardingDone(true);
+            store.setPermBannerDismissed(true);
+        } catch (Throwable ignored) { }
+        closeOverlay(sheet);
+        try { rebuildHome(); } catch (Throwable ignored) { }
     }
 
     public void openIntentChain(Intent... intents) {
@@ -2526,7 +2637,7 @@ public class MainActivity extends Activity {
             tlp.topMargin = Ui.dp(this, 4f);
             col.addView(title, tlp);
             TextView desc = Ui.text(this,
-                    "아이폰 스타일 프罗斯트 글래스 홈 화면이에요.\n" +
+                    "아이폰 스타일 프로스트 글래스 홈 화면이에요.\n" +
                             "· 왼쪽 끝 페이지 = Today View 위젯\n" +
                             "· 가운데 = 앱 그리드 · 유리 폴더\n" +
                             "· 오른쪽 끝 페이지 = 앱 보관함\n" +
@@ -2579,6 +2690,7 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams olp = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
             olp.setMargins(Ui.dp(this, 16f), 0, Ui.dp(this, 16f), 0);
             ov.addView(panel, olp);
+            ov.setTag("glassos_welcome");
             pushOverlay(ov);
             dim.animate().alpha(1f).setDuration(260).start();
             Ui.springIn(panel, 60, Ui.dpf(this, 30f));
@@ -2586,7 +2698,10 @@ public class MainActivity extends Activity {
     }
 
     private void closeWelcome(View ov) {
-        store.setWelcomeDone(true);
+        try {
+            store.setWelcomeDone(true);
+            store.setOnboardingDone(true);
+        } catch (Throwable ignored) { }
         closeOverlay(ov);
     }
 
@@ -2599,16 +2714,32 @@ public class MainActivity extends Activity {
             if (action == MotionEvent.ACTION_DOWN) {
                 gDownX = ev.getX();
                 gDownY = ev.getY();
-                boolean onLibrary = pager != null && pager.getPageCount() > 0
-                        && pager.getCurrentPage() >= pager.getPageCount() - 1;
-                boolean onToday = pager != null && pager.getCurrentPage() == 0;
-                // Today View scrolls vertically and has its own search bar; App Library goes last.
-                gTracking = overlayStack.isEmpty() && !onLibrary && !onToday;
                 gConsumed = false;
+                gMode = 0;
+                gTracking = false;
+                gAllowUp = false;
+                if (overlayStack.isEmpty()) {
+                    int w = root != null && root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
+                    // top-right corner (status/top-bar band) pull-down → Control Center
+                    boolean topRight = ev.getX() >= w * 0.62f && ev.getY() <= insetTop + Ui.dp(this, 88f);
+                    if (topRight) {
+                        gMode = 2;
+                    } else {
+                        boolean onLibrary = pager != null && pager.getPageCount() > 0
+                                && pager.getCurrentPage() >= pager.getPageCount() - 1;
+                        boolean onToday = pager != null && pager.getCurrentPage() == 0;
+                        boolean todayAtTop = onToday && (todayPage == null || todayPage.getScrollY() <= 0);
+                        // left / middle pull-down → Spotlight (Today View only when scrolled to the top)
+                        if (!onLibrary && (!onToday || todayAtTop)) gMode = 1;
+                        // swipe up on a home grid page → App Library
+                        gAllowUp = !onLibrary && !onToday;
+                    }
+                    gTracking = gMode != 0;
+                }
             } else if (action == MotionEvent.ACTION_MOVE && gTracking && !gConsumed) {
                 float dy = ev.getY() - gDownY;
                 float dx = ev.getX() - gDownX;
-                if (Math.abs(dy) > touchSlop * 2.2f && Math.abs(dy) > Math.abs(dx) * 1.6f) {
+                if (dy > touchSlop * 1.5f && dy > Math.abs(dx) * 1.25f) {
                     MotionEvent cancel = MotionEvent.obtain(ev);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
                     super.dispatchTouchEvent(cancel);
@@ -2616,13 +2747,30 @@ public class MainActivity extends Activity {
                     gConsumed = true;
                     gTracking = false;
                     Ui.haptic(root, HapticFeedbackConstants.VIRTUAL_KEY);
-                    if (dy > 0) openSpotlight();
-                    else goToLibrary();
+                    if (gMode == 2) openControlCenter();
+                    else openSpotlight();
                     return true;
+                }
+                if (gAllowUp && dy < -touchSlop * 1.5f && -dy > Math.abs(dx) * 1.25f) {
+                    MotionEvent cancel = MotionEvent.obtain(ev);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    gConsumed = true;
+                    gTracking = false;
+                    Ui.haptic(root, HapticFeedbackConstants.VIRTUAL_KEY);
+                    goToLibrary();
+                    return true;
+                }
+                if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                    // horizontal page swipe — hand it over to the pager untouched
+                    gTracking = false;
                 }
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 gTracking = false;
                 gConsumed = false;
+                gMode = 0;
+                gAllowUp = false;
             }
             if (gConsumed) return true;
             return super.dispatchTouchEvent(ev);
@@ -2642,9 +2790,12 @@ public class MainActivity extends Activity {
             try {
                 if (top instanceof EditSheetView) ((EditSheetView) top).cancel();
                 else if (top instanceof FolderOverlay) ((FolderOverlay) top).close();
+                else if (top instanceof PermissionSheet) closePermissionSheet(top);
+                else if ("glassos_welcome".equals(top.getTag())) closeWelcome(top);
                 else closeOverlay(top);
             } catch (Throwable t) {
-                closeOverlay(top);
+                if (top instanceof PermissionSheet) closePermissionSheet(top);
+                else closeOverlay(top);
             }
             return;
         }
